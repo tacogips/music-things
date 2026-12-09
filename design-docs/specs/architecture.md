@@ -29,4 +29,18 @@ Details are in [design-behringer-oss-ports.md](./design-behringer-oss-ports.md):
 registration layout, porting rules, the parity method, per-component tolerances, plan ownership,
 and the additive procedure for batches 2 and 3.
 
+### Real-Time Ring Buffer and Sample-Accurate Scheduler
+
+The workspace adds `crates/rt` (`music-things-rt`), a dependency-free, host-agnostic,
+`wasm32-unknown-unknown`-compatible crate providing:
+
+- A lock-free SPSC ring buffer (`ring_buffer`) for zero-allocation audio and command transport.
+- A drift-free musical clock, tempo map, and speed trainer (`clock`).
+- A non-timer, audio-callback-driven sample-accurate event scheduler (`scheduler`).
+- A playback transport (`transport`) supporting seamless seek/loop with held-note preservation and
+  lock-free command intake.
+
+The facade `crates/music-things` re-exports it behind the optional `rt` feature. Details are in
+[design-rt-scheduler.md](./design-rt-scheduler.md).
+
 ---

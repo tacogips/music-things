@@ -9,6 +9,7 @@ This directory contains reference materials for system design and implementation
 | The Rust Book | https://doc.rust-lang.org/book/ | Official Rust programming language book |
 | Rust API Guidelines | https://rust-lang.github.io/api-guidelines/ | Rust API design best practices |
 | Rust Design Patterns | https://rust-unofficial.github.io/patterns/ | Common Rust design patterns |
+| RustGuitar Overview | https://askit.fun/rustguitar/ | Public project overview describing high-level audio-driven timing and playback concepts (clean-room inspiration only; LGPL source code is never referenced) |
 
 ## Behringer OSS Ports (pinned upstream sources)
 

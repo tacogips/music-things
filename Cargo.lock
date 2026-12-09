@@ -10,6 +10,7 @@ dependencies = [
  "music-things-dsp",
  "music-things-fx",
  "music-things-pitch",
+ "music-things-rt",
  "music-things-soundfont",
  "music-things-synth",
 ]
@@ -32,6 +33,10 @@ dependencies = [
 
 [[package]]
 name = "music-things-pitch"
+version = "0.1.0"
+
+[[package]]
+name = "music-things-rt"
 version = "0.1.0"
 
 [[package]]

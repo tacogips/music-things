@@ -5,9 +5,11 @@
 //! are dependency-free, host-agnostic and build for `wasm32-unknown-unknown`.
 //!
 //! Optional features enable the corresponding crate re-exports: `dsp`,
-//! `synth` and `fx` (the kernels extracted from vactr) and `airwindows`,
+//! `synth` and `fx` (the kernels extracted from vactr), `airwindows`,
 //! `soundfont` and `pitch` (ports of the permissive DSP bundled with the
-//! Behringer KICK and IGNITE firmware). No features are enabled by default.
+//! Behringer KICK and IGNITE firmware), and `rt` (lock-free SPSC ring buffer,
+//! drift-free musical clock, sample-accurate scheduler, and playback transport).
+//! No features are enabled by default.
 //!
 //! ```
 //! # #[cfg(feature = "airwindows")]
@@ -22,6 +24,8 @@ pub use music_things_dsp as dsp;
 pub use music_things_fx as fx;
 #[cfg(feature = "pitch")]
 pub use music_things_pitch as pitch;
+#[cfg(feature = "rt")]
+pub use music_things_rt as rt;
 #[cfg(feature = "soundfont")]
 pub use music_things_soundfont as soundfont;
 #[cfg(feature = "synth")]
