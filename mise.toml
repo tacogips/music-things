@@ -1,113 +1,116 @@
-min_version = "2026.8.3"
-
-[[hooks.enter]]
-shell = "bash"
-script = '''
-if command -v kinko >/dev/null 2>&1 && kinko hook --help >/dev/null 2>&1; then
-  eval "$(kinko --path "$MISE_PROJECT_ROOT" hook enter bash)"
-fi
-'''
-
-[[hooks.leave]]
-shell = "bash"
-script = '''
-if command -v kinko >/dev/null 2>&1 && kinko hook --help >/dev/null 2>&1; then
-  eval "$(kinko hook leave bash)"
-fi
-'''
-
 [tools]
-rust = "1.83.0"
-rust-analyzer = "latest"
-taplo = "latest"
-"cargo:cargo-nextest" = "latest"
-"cargo:cargo-audit" = "latest"
-gitleaks = "latest"
-pre-commit = "latest"
+python = "3.13.18"
+odin = "dev-2026-12"
+java = "temurin-21.0.13.1+2.0.LTS"
 
-[tasks.default]
-description = "Show available tasks"
-run = "mise tasks ls"
+[tools."github:quint-co/quint"]
+version = "0.35.0"
+format = "raw"
+bin = "quint"
+
+[tools."github:quint-co/quint".platforms]
+macos-x64 = { asset_pattern = "quint-macos-amd64" }
+macos-arm64 = { asset_pattern = "quint-macos-arm64" }
+linux-x64 = { asset_pattern = "quint-linux-amd64" }
+linux-arm64 = { asset_pattern = "quint-linux-arm64" }
+windows-x64 = { asset_pattern = "quint-pc-amd64.exe", bin = "quint.exe" }
+[tools."github:leanprover/lean4"]
+version = "4.36.0"
+strip_components = 1
+bin_path = "bin"
+filter_bins = ["lean", "lake"]
+
+[tools."github:leanprover/lean4".platforms]
+macos-x64 = { asset_pattern = "lean-*-darwin.tar.zst" }
+macos-arm64 = { asset_pattern = "lean-*-darwin_aarch64.tar.zst" }
+linux-x64 = { asset_pattern = "lean-*-linux.tar.zst" }
+linux-arm64 = { asset_pattern = "lean-*-linux_aarch64.tar.zst" }
+windows-x64 = { asset_pattern = "lean-*-windows.tar.zst" }
+
+[env]
+_.path = ["./bin"]
+
+[tasks.odin]
+description = "Build, run, or test an Odin package with output outside the checkout"
+raw_args = true
+run = "python scripts/odin-build.py"
 
 [tasks.build]
-description = "Build every workspace crate"
-run = "cargo build --workspace"
+depends = ["build:cli"]
+run = "bin/raven-lean build"
 
-[tasks.build-release]
-description = "Build every workspace crate in release mode"
-run = "cargo build --workspace --release"
+[tasks.run]
+depends = ["build:cli"]
+run = "bin/raven-lean run"
 
-[tasks.build-wasm]
-description = "Check that every workspace crate builds for wasm32-unknown-unknown"
-run = "cargo build --workspace --target wasm32-unknown-unknown"
+[tasks.verify]
+depends = ["build:cli"]
+run = "bin/raven verify"
 
 [tasks.test]
-description = "Run tests with nextest"
-run = "cargo nextest run --workspace"
+depends = ["build:cli"]
+run = [
+  "bin/raven verify",
+  "python tests/build_paths.py",
+  "python tests/negative.py",
+  "bin/raven-ir extract-quint examples/gate_controller -o .raven/gate.qnt",
+  "bin/raven-quint check .raven/gate.qnt",
+  "bin/raven-ir extract-lean examples/gate_controller -o .raven/Gate.lean",
+  "bin/raven-lean olean .raven/Gate.lean",
+  "bin/raven-ir extract-quint --fragment=advanced examples/fixed_arrays -o .raven/grid.qnt",
+  "bin/raven-quint check .raven/grid.qnt",
+  "bin/raven-ir extract-lean --fragment=advanced examples/fixed_arrays -o .raven/Grid.lean",
+  "bin/raven-lean olean .raven/Grid.lean",
+]
 
-[tasks.test-verbose]
-description = "Run tests with verbose output"
-run = "cargo nextest run --workspace --no-capture"
+[tasks."test:itf"]
+depends = ["build:cli"]
+description = "Stage 2: strict ITF decoder, unit tests and real Quint traces"
+run = "python tests/stage2_itf.py"
 
-[tasks.test-cargo]
-description = "Run tests with cargo test"
-run = "cargo test --workspace"
+[tasks."test:quint"]
+depends = ["build:cli"]
+description = "Stage 3: codegen, typed drivers, mutants and shrinking"
+run = "python tests/stage3_quint_connect.py"
 
-[tasks.check]
-description = "Run cargo check"
-run = "cargo check --workspace"
+[tasks.prove]
+depends = ["build:cli"]
+run = "bin/raven-lean prove"
 
-[tasks.clippy]
-description = "Run clippy"
-run = "cargo clippy --workspace --all-targets -- -D warnings"
+[tasks.replay]
+depends = ["build:cli"]
+run = "bin/raven-quint test"
 
-[tasks.fmt]
-description = "Format code"
-run = "cargo fmt"
+[tasks.model]
+depends = ["build:cli"]
+run = "bin/raven-quint verify specs/counter.qnt --backend tlc --invariant safe"
 
-[tasks.fmt-check]
-description = "Check code formatting"
-run = "cargo fmt -- --check"
+[tasks."verify:lean"]
+depends = ["build:cli"]
+description = "Check the verified core or a standalone Lean proof"
+usage = 'arg "[file]" help="Lean proof file" default="proofs/Verified.lean"'
+run = 'bin/raven-lean prove "$usage_file"'
 
-[tasks.lint]
-description = "Run all lints"
-run = "mise run fmt-check && mise run clippy"
+# Native CLI (cli/): one binary plus raven-ir / raven-lean / raven-quint aliases in ignored bin/.
+[tasks."builds:prepare"]
+description = "Link Raven and Apalache scratch directories to per-checkout storage"
+run = "python cli/build_paths.py"
 
-[tasks.clean]
-description = "Clean build artifacts"
-run = "cargo clean"
+[tasks."builds:migrate"]
+description = "Move existing local scratch directories to per-checkout storage while idle"
+run = "python cli/build_paths.py --migrate"
 
-[tasks.doc]
-description = "Generate documentation"
-run = "cargo doc --workspace --no-deps"
+[tasks."build:cli"]
+depends = ["builds:prepare"]
+description = "Build bin/raven and its alias links from cli/ (clean-checkout bootstrap)"
+sources = ["cli/*.odin"]
+outputs = ["bin/raven", "bin/raven-ir", "bin/raven-lean", "bin/raven-quint"]
+run = [
+  "odin build cli -out:cli/raven-boot",
+  "cli/raven-boot install bin",
+]
 
-[tasks.doc-open]
-description = "Generate and open documentation"
-run = "cargo doc --workspace --no-deps --open"
-
-[tasks.audit]
-description = "Run security audit"
-run = "cargo audit"
-
-[tasks.ci]
-description = "Run all CI checks"
-run = "mise run lint && mise run test && mise run build"
-
-[tasks.install-git-hooks]
-description = "Install mise tools and the repository pre-commit hook"
-run = '''
-mise install
-
-hooks_path=$(git config --local --get core.hooksPath || true)
-if [ "$hooks_path" = ".git/hooks" ]; then
-  git config --local --unset-all core.hooksPath
-  hooks_path=""
-fi
-
-if [ -z "$hooks_path" ]; then
-  mise exec -- pre-commit install
-else
-  mise exec -- pre-commit validate-config .pre-commit-config.yaml
-  echo "Using existing custom Git hooks path: $hooks_path"
-fi
-'''
+[tasks."build:ir"]
+description = "Build the IR worker .raven/raven-ir when ir/ changed (content fingerprint)"
+depends = ["build:cli"]
+run = "bin/raven ir build-worker"
