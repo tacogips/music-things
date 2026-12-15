@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "build:port-raven"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -129,3 +129,40 @@ mkdir -p .raven/port-reference
 git archive --format=tar --output=.raven/port-reference/source.tar fd3d57a20411a9884e01310d8dfc867d1c63ee2f crates/rt
 tar -xf .raven/port-reference/source.tar -C .raven/port-reference
 '''
+
+[tasks."test:rt-reference"]
+description = "Compare Odin with the original Rust scheduler and an independent interval model"
+depends = ["port:reference"]
+tools = { rust = "1.83.0" }
+run = '''
+set -eu
+d=$(mktemp -d .raven/rt-reference.XXXXXXXX)
+trap 'rm -rf "$d"' EXIT
+rustc --edition=2021 --crate-name reference --crate-type lib .raven/port-reference/crates/rt/src/lib.rs -o "$d/libreference.rlib"
+rustc --edition=2021 tests/rt_schedule/reference.rs --extern reference="$d/libreference.rlib" -o "$d/reference"
+odin build tests/rt_schedule -custom-attribute:raven_checked,raven_wrap -out:"$d/native"
+python tests/rt_schedule/compare.py "$d"
+'''
+
+[tasks."verify:rt-core"]
+description = "Check the extracted realtime decisions against the pinned Raven toolchain"
+depends = ["build:port-raven"]
+run = '''
+set -eu
+d=$(mktemp -d .raven/core-check.XXXXXXXX)
+
+p=odin/rt/core
+r=.raven/raven
+$r ir check "$p"
+$r ir obligations "$p"
+$r ir extract-quint "$p" -o "$d/core.qnt"
+$r ir check-quint "$p" "$d/core.qnt"
+$r quint check "$d/core.qnt"
+$r ir extract-lean "$p" -o "$d/Core.lean"
+$r ir check-lean "$p" "$d/Core.lean"
+$r lean olean "$d/Core.lean"
+'''
+
+[tasks."test:rt-native"]
+depends = ["builds:prepare"]
+run = "odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true -out:.raven/rt-native"
