@@ -1,5 +1,23 @@
 # music-things
 
+## Odin migration
+
+The [design contract](odin/rt/design.md) covers the first application
+package. The migration workflow is [`rt-engine`](.riela/workflows/rt-engine).
+Use a checkout with Git history to prepare the archived Rust sources for review.
+The application tests use the pinned Raven submodule.
+
+```sh
+git submodule update --init --recursive
+mise install
+mise run build:port-raven
+mise run port:reference
+riela workflow validate rt-engine --workflow-definition-dir .riela/workflows
+```
+
+## Verification examples
+
+
 Proof-driven Odin starter for macOS with Xcode command line tools and mise.
 Run from the project root. Review the configuration before trusting it.
 
