@@ -65,7 +65,7 @@ stress_fail :: proc(s: ^Stress, code: Fail) {
 }
 
 stress_stopped :: proc(s: ^Stress) -> bool {
-    return intrinsics.atomic_load_explicit(&s.cancel, .Relaxed) != 0 || intrinsics.atomic_load_explicit(&s.fail, .Relaxed) != 0
+    return intrinsics.atomic_load_explicit(&s.cancel, .Acquire) != 0 || intrinsics.atomic_load_explicit(&s.fail, .Acquire) != 0
 }
 
 // One spin step: false means give up (budget exhausted or cancelled).

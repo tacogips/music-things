@@ -73,7 +73,7 @@ notes_clear :: proc(n: ^Active_Notes) {
 // next active key at or after `from` and the cursor to continue with.
 // At most 32 word probes per call.
 notes_next :: proc(n: ^Active_Notes, from: int) -> (channel: u8, note: u8, next: int, ok: bool) {
-    k := from
+    k := max(from, 0)
     for k < NOTE_KEY_COUNT {
         ch := k >> 7
         word := (k >> 6) & 1

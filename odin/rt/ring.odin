@@ -285,7 +285,7 @@ consumer_clear :: proc(c: Consumer($T)) -> int {
 // all with one publication. Values pushed after the entry snapshot wait for the
 // next drain.
 consumer_drain :: proc(c: Consumer($T), budget: int, user: rawptr, apply: proc(user: rawptr, item: ^T)) -> int {
-    if budget <= 0 {
+    if budget <= 0 || apply == nil {
         return 0
     }
     r := c.ring

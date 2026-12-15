@@ -128,7 +128,7 @@ scheduler_process_block :: proc(s: ^Sample_Scheduler($E), frames: int, sink: ^Ev
     if frames == 0 {
         return .Ok
     }
-    if sink.on_event == nil || sink.render == nil {
+    if sink == nil || sink.on_event == nil || sink.render == nil {
         return .Missing_Callback
     }
 

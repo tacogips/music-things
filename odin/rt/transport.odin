@@ -175,7 +175,7 @@ transport_init :: proc(
     classify: proc(payload: ^E) -> Note_Action,
     max_block_frames: int = 0,
 ) -> Transport_Error {
-    if classify == nil || len(tempo.segments) == 0 || !(tempo.sample_rate > 0) {
+    if classify == nil || len(tempo.segments) == 0 || !(tempo.sample_rate > 0) || !is_finite(tempo.sample_rate) || tempo.ppqn == 0 {
         return .Invalid_Argument
     }
     n := len(input)
@@ -455,6 +455,7 @@ transport_drain_commands :: proc(
 
 // ---------------------------------------------------------------- processing
 
+@(private = "file")
 transport_do_wrap :: proc(t: ^Transport($E), sink: ^Transport_Sink(E), offset: int) {
     t.loop_pass = rtc.sat_incr_u32(t.loop_pass)
     if t.trainer_enabled {
@@ -532,6 +533,11 @@ transport_process_block :: proc(t: ^Transport($E), frames: int, sink: ^Transport
                     offset += int(distance)
                     t.run_frames += distance
                     zero_wraps = 0
+                    // The loop-end frame has been reached; remember it so the
+                    // wrap is not lost when quantization rounds the end up.
+                    if have_loop && distance == loop_distance {
+                        t.pending_wrap = true
+                    }
                 }
                 dispatch_event(t, sink, offset)
                 continue

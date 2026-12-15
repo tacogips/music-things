@@ -3,6 +3,24 @@ package rt
 import "base:intrinsics"
 import "core:mem"
 import "core:testing"
+import "core:time"
+
+// Monotonic nanoseconds for timing batches (never used on a hot path).
+now_ns :: proc() -> i64 {
+    return time.tick_now()._nsec
+}
+
+sort_i64 :: proc(xs: []i64) {
+    for i in 1 ..< len(xs) {
+        v := xs[i]
+        j := i - 1
+        for j >= 0 && xs[j] > v {
+            xs[j + 1] = xs[j]
+            j -= 1
+        }
+        xs[j + 1] = v
+    }
+}
 
 // ---------------------------------------------------------------- allocation tracking
 //
@@ -100,7 +118,7 @@ Rec_Item :: struct {
     id:   u32, // payload id (Event)
 }
 
-REC_CAP :: 1024
+REC_CAP :: 512
 
 // Fixed storage; overflow is recorded and fails tests explicitly.
 Recorder :: struct {
