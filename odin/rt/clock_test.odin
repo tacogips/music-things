@@ -275,6 +275,80 @@ clock_matches_exact_rational_arithmetic :: proc(t: ^testing.T) {
     }
 }
 
+// Independent inverse: with F(t) the exact frames at tick t, the rounded tick of
+// sample s is #{ j >= 0 : F(j + 1/2) <= s } (half-up; F is strictly increasing).
+// F is evaluated at half ticks by doubling ticks, segment starts and PPQN. The
+// search is linear and uses only u128 integers; samples within 1e-9 (relative) of
+// a half-tick boundary accept either neighbour, because production divides in f64.
+ref_tick_bounds :: proc(sample: u64, refs: []Ref_Seg, rate, ppqn, snum, sden: u64) -> (lo, hi: u64) {
+    E :: u128(1_000_000_000)
+    doubled: [8]Ref_Seg
+    for r, i in refs {
+        doubled[i] = Ref_Seg{r.start * 2, r.bn, r.bd}
+    }
+    s := u128(sample)
+    for j := u64(0); ; j += 1 {
+        n, d := ref_frames(2 * j + 1, doubled[:len(refs)], rate, 2 * ppqn, snum, sden)
+        below := n * E <= s * d * (E - 1) // F <= s * (1 - 1e-9): certainly counted
+        within := n * E <= s * d * (E + 1) // F <= s * (1 + 1e-9): possibly counted
+        if below {
+            lo += 1
+        }
+        if !within {
+            return
+        }
+        hi += 1
+    }
+}
+
+@(test)
+clock_sample_to_tick_matches_linear_inverse_search :: proc(t: ^testing.T) {
+    segs: [8]Tempo_Segment
+    scr: [16]Tempo_Change
+    Case :: struct {
+        rate:    u64,
+        ppqn:    u64,
+        changes: []Tempo_Change,
+        refs:    []Ref_Seg,
+    }
+    c1 := [?]Tempo_Change{{0, 120}}
+    r1 := [?]Ref_Seg{{0, 120, 1}}
+    c2 := [?]Tempo_Change{{0, 133.5}}
+    r2 := [?]Ref_Seg{{0, 267, 2}}
+    c3 := [?]Tempo_Change{{960, 60}, {0, 100}, {0, 120}, {1920, 240}}
+    r3 := [?]Ref_Seg{{0, 120, 1}, {960, 60, 1}, {1920, 240, 1}}
+    c4 := [?]Tempo_Change{{500, 97.5}, {1000, 143.25}}
+    r4 := [?]Ref_Seg{{0, 195, 2}, {1000, 573, 4}}
+    cases := [?]Case {
+        {48000, 480, c1[:], r1[:]},
+        {44100, 96, c2[:], r2[:]},
+        {48000, 480, c3[:], r3[:]},
+        {44100, 960, c4[:], r4[:]},
+    }
+    speeds := [?][2]u64{{1, 1}, {1, 2}, {3, 4}, {3, 2}}
+    checked := 0
+    for cs in cases {
+        m, err := make_map(segs[:], scr[:], f64(cs.rate), u32(cs.ppqn), cs.changes)
+        testing.expect_value(t, err, Clock_Error.None)
+        for sp in speeds {
+            speed := f64(sp[0]) / f64(sp[1])
+            for tick := u64(0); tick <= 1500; tick += 101 {
+                base := tempo_tick_to_sample(&m, tick, speed)
+                for sample in ([?]u64{base, base + 37}) {
+                    lo, hi := ref_tick_bounds(sample, cs.refs, cs.rate, cs.ppqn, sp[0], sp[1])
+                    got := tempo_sample_to_tick(&m, sample, speed)
+                    testing.expectf(t, lo <= got && got <= hi, "sample %d: got %d outside [%d, %d]", sample, got, lo, hi)
+                    if lo == hi {
+                        testing.expect_value(t, got, lo)
+                    }
+                    checked += 1
+                }
+            }
+        }
+    }
+    testing.expect(t, checked > 400, "inverse search must cover every case")
+}
+
 @(test)
 clock_half_frames_round_up :: proc(t: ^testing.T) {
     segs: [8]Tempo_Segment

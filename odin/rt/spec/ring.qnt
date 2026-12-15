@@ -33,23 +33,25 @@ module ring {
   pure def slot(p: int): int = p % CAP
   pure def imin(a: int, b: int): int = if (a < b) a else b
 
+  action init_at(seed: int): bool = all {
+    w' = seed,
+    r' = seed,
+    slots' = 0.to(CAP - 1).mapBy(i => -1),
+    model' = List(),
+    prev_model' = List(),
+    next_id' = 0,
+    op' = "init",
+    n_in' = 0,
+    accepted' = 0,
+    out' = List(),
+    rejected_push' = false,
+    wrapped' = false,
+    steps' = 0,
+  }
+
   action init = {
     nondet seed = oneOf(Set(0, 1, 28, 30, 31))
-    all {
-      w' = seed,
-      r' = seed,
-      slots' = 0.to(CAP - 1).mapBy(i => -1),
-      model' = List(),
-      prev_model' = List(),
-      next_id' = 0,
-      op' = "init",
-      n_in' = 0,
-      accepted' = 0,
-      out' = List(),
-      rejected_push' = false,
-      wrapped' = false,
-      steps' = 0,
-    }
+    init_at(seed)
   }
 
   // Push one value: rejected (state unchanged, value retained by the caller) when full.
@@ -226,4 +228,17 @@ module ring {
   val witness_not_rejected = not(rejected_push)
   val witness_no_rollover = not(wrapped)
   val witness_never_pops_bulk = op != "pop_bulk" or accepted < 2
+
+  // ------------------------------------------------------------ directed traces
+  // Fixed action sequences (no randomness), run by `quint test` and replayed
+  // against production Odin. Rollover: counters cross MOD, a bulk push is
+  // truncated at capacity, bulk pop drains across the wrap, then clear.
+  run directed_rollover = init_at(31).then(push_bulk(3)).then(pop_bulk(2))
+    .then(push_bulk(4)).then(peek).then(pop_bulk(6)).then(clear)
+  // Full ring: a push is rejected without changing state, one pop frees a slot.
+  run directed_full = init_at(0).then(push_one).then(push_one).then(push_one)
+    .then(push_one).then(push_one).then(pop_one).then(push_one).then(clear).then(pop_one)
+  // Wrap at the slot boundary with single and bulk pops.
+  run directed_wrap = init_at(30).then(push_bulk(4)).then(pop_one).then(pop_one)
+    .then(push_bulk(2)).then(pop_bulk(4)).then(pop_bulk(1))
 }

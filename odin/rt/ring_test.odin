@@ -19,6 +19,20 @@ ring_capacity_rounding :: proc(t: ^testing.T) {
     }
 }
 
+// Review F6: a nil apply callback or non-positive budget drains and consumes nothing.
+@(test)
+ring_drain_nil_apply_consumes_nothing :: proc(t: ^testing.T) {
+    backing: [4]i32
+    r: Ring(i32)
+    testing.expect_value(t, ring_init(&r, backing[:], 4), Ring_Error.None)
+    p := ring_producer(&r)
+    c := ring_consumer(&r)
+    testing.expect(t, producer_try_push(p, 7), "push")
+    testing.expect_value(t, consumer_drain(c, 4, nil, nil), 0)
+    testing.expect_value(t, consumer_drain(c, -1, nil, nil), 0)
+    testing.expect_value(t, consumer_len(c), 1)
+}
+
 @(test)
 ring_rejects_bad_requests :: proc(t: ^testing.T) {
     backing: [4]i32
