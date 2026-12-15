@@ -10,7 +10,9 @@ os.chdir(root)
 Path(".raven").mkdir(exist_ok=True)
 Path.home().joinpath(".builds/odin").mkdir(parents=True, exist_ok=True)
 log = Path(".raven/port-check.log")
-commands = [['run', 'test:rt-native'], ['run', 'test:rt-reference'], ['run', 'test'], ['exec', '--', 'python', '-B', 'odin/rt/check.py']]
+commands = [
+    ["exec", "--", "python", "-B", ".riela/workflows/rt-engine-loop/replay_probe.py"],
+    ['run', 'test:rt-native'], ['run', 'test:rt-reference'], ['run', 'test'], ['exec', '--', 'python', '-B', 'odin/rt/check.py']]
 passed = False
 with log.open("w") as out:
     try:
