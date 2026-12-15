@@ -245,8 +245,11 @@ tempo_tick_f_to_seconds :: proc(m: ^Tempo_Map, tick: f64) -> f64 {
 
 // Inverse of the above (speed 1 seconds -> fractional tick).
 tempo_seconds_to_tick :: proc(m: ^Tempo_Map, seconds: f64) -> f64 {
-    if !is_finite(seconds) || !(seconds > 0) {
+    if !(seconds > 0) { // NaN and non-positive
         return 0
+    }
+    if !is_finite(seconds) {
+        return seconds // +Inf: an overflowed conversion saturates, it never becomes tick 0
     }
     seg := m.segments[tempo_segment_for_seconds(m, seconds)]
     return f64(seg.start_tick) + (seconds - seg.base_seconds) / seg.seconds_per_tick
