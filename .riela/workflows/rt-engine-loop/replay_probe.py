@@ -34,7 +34,9 @@ def exercise(exe, trace, field):
 
 
 def main():
-    root = Path(tempfile.mkdtemp(prefix="rt-probe.", dir=".raven")).resolve().relative_to(Path.cwd())
+    # .raven can point at a different volume. Keep paths relative to its link.
+    attempt = Path(tempfile.mkdtemp(prefix="rt-probe.", dir=".raven"))
+    root = Path(".raven") / attempt.name
     print(f"Inspect the ITF fixtures in {root}", flush=True)
     probes = []
     for model, field in [("ring", "accepted"), ("scheduler", "cursor")]:
