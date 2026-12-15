@@ -23,6 +23,7 @@ module ring {
   var next_id: int
   var op: str
   var accepted: int
+  var n_in: int
   var out: List[int]
   var rejected_push: bool
   var wrapped: bool
@@ -42,6 +43,7 @@ module ring {
       prev_model' = List(),
       next_id' = 0,
       op' = "init",
+      n_in' = 0,
       accepted' = 0,
       out' = List(),
       rejected_push' = false,
@@ -74,6 +76,7 @@ module ring {
     prev_model' = model,
     out' = List(),
     op' = "push",
+    n_in' = 0,
     steps' = steps + 1,
   }
 
@@ -94,6 +97,7 @@ module ring {
       out' = List(),
       rejected_push' = (rejected_push or (count < n)),
       op' = "push_bulk",
+      n_in' = n,
       wrapped' = (wrapped or ((w + count) % MOD < w)),
       steps' = steps + 1,
     }
@@ -118,6 +122,7 @@ module ring {
     prev_model' = model,
     rejected_push' = rejected_push,
     op' = "pop",
+    n_in' = 0,
     wrapped' = wrapped,
     steps' = steps + 1,
   }
@@ -138,6 +143,7 @@ module ring {
       prev_model' = model,
       rejected_push' = rejected_push,
       op' = "pop_bulk",
+      n_in' = n,
       wrapped' = wrapped,
       steps' = steps + 1,
     }
@@ -156,6 +162,7 @@ module ring {
     next_id' = next_id,
     rejected_push' = rejected_push,
     op' = "peek",
+    n_in' = 0,
     wrapped' = wrapped,
     steps' = steps + 1,
   }
@@ -173,6 +180,7 @@ module ring {
     prev_model' = model,
     rejected_push' = rejected_push,
     op' = "clear",
+    n_in' = 0,
     wrapped' = wrapped,
     steps' = steps + 1,
   }

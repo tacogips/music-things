@@ -22,6 +22,7 @@ module scheduler {
   var offsets: List[int]
   var op: str
   var frames_in: int
+  var seek_in: int
   var rendered: int
   var prev_playhead: int
   var steps: int
@@ -40,6 +41,7 @@ module scheduler {
     offsets' = List(),
     op' = "init",
     frames_in' = 0,
+    seek_in' = 0,
     rendered' = 0,
     prev_playhead' = 0,
     steps' = 0,
@@ -60,6 +62,7 @@ module scheduler {
       playhead' = end,
       op' = "process",
       frames_in' = f,
+      seek_in' = 0,
       rendered' = f,
       prev_playhead' = playhead,
       steps' = steps + 1,
@@ -77,6 +80,7 @@ module scheduler {
     offsets' = List(),
     op' = "seek",
     frames_in' = 0,
+    seek_in' = s,
     rendered' = 0,
     prev_playhead' = playhead,
     steps' = steps + 1,
