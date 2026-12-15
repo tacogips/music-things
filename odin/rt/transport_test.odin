@@ -549,6 +549,39 @@ transport_wrap_survives_rounded_loop_end :: proc(t: ^testing.T) {
     }
 }
 
+// Review F6: a negative cursor behaves as zero.
+@(test)
+notes_next_negative_cursor_starts_at_zero :: proc(t: ^testing.T) {
+    n: Active_Notes
+    notes_on(&n, 0, 5)
+    ch, note, next, ok := notes_next(&n, -5)
+    testing.expect(t, ok, "found")
+    testing.expect_value(t, ch, u8(0))
+    testing.expect_value(t, note, u8(5))
+    testing.expect_value(t, next, 6)
+}
+
+// Companion to the F2 regression: loop [10, 21) at 0.25 frames per tick is 2.75
+// frames, rounded up to 3. The event at tick 20 is 2.5 frames from the start,
+// rounded to 3, so distance == loop_distance and the wrap must still fire.
+@(test)
+transport_wrap_survives_equal_rounded_distance :: proc(t: ^testing.T) {
+    r: Rig
+    input := [?]Tick_Event(Midi){tev(10, 0, .Control, 0, 0, 1), tev(20, 0, .Control, 0, 0, 2), tev(21, 0, .Control, 0, 0, 3)}
+    testing.expect(t, rig_init(&r, input[:]), "init")
+    rig_do(t, &r, cmd_set_loop(Loop_Region{10, 21, true}))
+    rig_do(t, &r, cmd_set_speed(200))
+    rig_do(t, &r, cmd_seek_tick(10))
+    rig_do(t, &r, cmd_play())
+    rig_block(t, &r, 9)
+    // Every pass: id 1 at the pass start, id 2 at pass start + 3 (quantized), then the wrap.
+    expect_events(t, &r.tr, []u64{0, 3, 3, 6, 6}, []u32{1, 2, 1, 2, 1})
+    testing.expect_value(t, transport_snapshot(&r.f.transport).loop_pass, u32(2))
+    for i in 0 ..< r.tr.nev {
+        testing.expect(t, r.tr.ev[i].id != 3, "end-tick event never fires")
+    }
+}
+
 @(test)
 transport_loop_edge_configurations :: proc(t: ^testing.T) {
     input := [?]Tick_Event(Midi){tev(10, 0, .Control, 0, 0, 1), tev(15, 0, .Control, 0, 0, 2)}
@@ -923,41 +956,94 @@ transport_hot_paths_do_not_allocate :: proc(t: ^testing.T) {
 // block budget; p99 and max are reported so overruns are visible, not hidden.
 @(test)
 transport_timing_report :: proc(t: ^testing.T) {
-    r: Rig
-    input: [64]Tick_Event(Midi)
-    for i in 0 ..< 64 {
-        input[i] = tev(u64(10 + i % 8), u32(i), .Control, 0, 0, u32(i))
+    Scenario :: enum {
+        Empty, // playing with no event inside the block
+        Dense, // 64 events inside the block, no loop
+        Wrap, // dense events on a short loop with a speed trainer
+        Seek, // seek command + block
+        Full_Drain, // a full command ring drained in one call
     }
-    testing.expect(t, rig_init(&r, input[:]), "init")
-    trainer, _ := speed_trainer_init(0.5, 1.0, 0.25, 1)
-    sink := make_tr_sink(&r.rec)
-    rig_do(t, &r, cmd_set_loop(Loop_Region{10, 20, true}))
-    rig_do(t, &r, cmd_set_speed_trainer(trainer, true))
-    rig_do(t, &r, cmd_play())
+    RING_SLOTS :: 64
+    ITER :: 256
     sizes := [?]int{64, 128, 512}
-    for frames in sizes {
-        budget_ns := f64(frames) / 48000.0 * 1e9
-        samples: [256]i64
-        for i in 0 ..< 256 {
-            rec_reset(&r.rec)
-            start := now_ns()
-            _ = transport_process_block(&r.f.transport, frames, &sink)
-            samples[i] = now_ns() - start
+    for scenario in Scenario {
+        for frames in sizes {
+            r: Rig
+            input: [64]Tick_Event(Midi)
+            for i in 0 ..< 64 {
+                tick := u64(10 + i % 8)
+                if scenario == .Empty {
+                    tick = 1 << 40 // far beyond every block: nothing to dispatch
+                }
+                input[i] = tev(tick, u32(i), .Control, 0, 0, u32(i))
+            }
+            testing.expect(t, rig_init(&r, input[:]), "init")
+            trainer, _ := speed_trainer_init(0.5, 1.0, 0.25, 1)
+            sink := make_tr_sink(&r.rec)
+            ring_backing: [RING_SLOTS]Transport_Command
+            ring: Ring(Transport_Command)
+            _ = ring_init(&ring, ring_backing[:], RING_SLOTS)
+            p := ring_producer(&ring)
+            c := ring_consumer(&ring)
+            if scenario == .Wrap {
+                rig_do(t, &r, cmd_set_loop(Loop_Region{10, 20, true}))
+                rig_do(t, &r, cmd_set_speed_trainer(trainer, true))
+            }
+            rig_do(t, &r, cmd_play())
+
+            budget_ns := f64(frames) / 48000.0 * 1e9
+            samples: [ITER]i64
+            operations := 0
+            overruns := 0
+            for i in 0 ..< ITER {
+                // Untimed preparation.
+                #partial switch scenario {
+                case .Dense:
+                    _ = transport_apply_command(&r.f.transport, cmd_seek_tick(0), &sink)
+                    _ = transport_apply_command(&r.f.transport, cmd_play(), &sink)
+                case .Full_Drain:
+                    for _ in 0 ..< RING_SLOTS {
+                        _ = producer_try_push(p, cmd_set_speed(1.0))
+                    }
+                }
+                rec_reset(&r.rec)
+                start := now_ns()
+                #partial switch scenario {
+                case .Seek:
+                    _ = transport_apply_command(&r.f.transport, cmd_seek_tick(10), &sink)
+                    _ = transport_process_block(&r.f.transport, frames, &sink)
+                    operations += 2
+                case .Full_Drain:
+                    _ = transport_drain_commands(&r.f.transport, c, &sink, DRAIN_UNLIMITED)
+                    operations += RING_SLOTS
+                case:
+                    _ = transport_process_block(&r.f.transport, frames, &sink)
+                    operations += 1
+                }
+                samples[i] = now_ns() - start
+                if f64(samples[i]) > budget_ns {
+                    overruns += 1
+                }
+            }
+            sorted := samples
+            sort_i64(sorted[:])
+            median := f64(sorted[ITER / 2])
+            p99 := f64(sorted[ITER * 99 / 100])
+            maxv := f64(sorted[ITER - 1])
+            log.infof(
+                "scenario=%v frames=%d iterations=%d operations=%d median=%.0fns p99=%.0fns max=%.0fns budget=%.0fns overruns=%d storage=%dB",
+                scenario,
+                frames,
+                ITER,
+                operations,
+                median,
+                p99,
+                maxv,
+                budget_ns,
+                overruns,
+                size_of(Transport(Midi)),
+            )
+            testing.expect(t, median < budget_ns, "median block time exceeds the real-time budget")
         }
-        sorted := samples
-        sort_i64(sorted[:])
-        median := f64(sorted[128])
-        p99 := f64(sorted[253])
-        maxv := f64(sorted[255])
-        log.infof(
-            "frames=%d iterations=256 median=%.0fns p99=%.0fns max=%.0fns budget=%.0fns storage=%dB",
-            frames,
-            median,
-            p99,
-            maxv,
-            budget_ns,
-            size_of(Transport(Midi)),
-        )
-        testing.expect(t, median < budget_ns, "median block time exceeds the real-time budget")
     }
 }

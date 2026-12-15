@@ -21,15 +21,15 @@ Model :: enum {
 
 // Unreadable or malformed traces are routed to the ring driver, whose
 // replay_file reports the READ/PARSE failure with the usual diagnostics.
-model_of :: proc(path: string) -> Model {
+model_of :: proc(path: string) -> (Model, int) {
     tr: q.Trace
     derr, oerr := q.read_trace(&tr, path, context.allocator)
-    if oerr != nil || derr != nil { return .Unknown }
+    if oerr != nil || derr != nil { return .Unknown, 0 }
     defer q.destroy_trace(&tr)
     for v in tr.vars {
-        if v == "cursor" { return .Scheduler }
+        if v == "cursor" { return .Scheduler, len(tr.states) }
     }
-    return .Ring
+    return .Ring, len(tr.states)
 }
 
 run :: proc() -> int {
@@ -47,7 +47,8 @@ run :: proc() -> int {
     for path in args[1:] {
         f: q.Failure
         ok: bool
-        switch model_of(path) {
+        model, steps := model_of(path)
+        switch model {
         case .Scheduler:
             ok = q.replay_file(sched_driver(), path, &f)
         case .Ring, .Unknown:
@@ -59,6 +60,7 @@ run :: proc() -> int {
             return 1
         }
         passed += 1
+        fmt.printfln("replayed %d steps of %s", steps, path)
     }
     if len(track.allocation_map) > 0 || len(track.bad_free_array) > 0 {
         fmt.eprintfln("memory error: %d leaked allocations, %d bad frees", len(track.allocation_map), len(track.bad_free_array))

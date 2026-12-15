@@ -413,7 +413,7 @@ stress_negative_control_producer_gives_up :: proc(t: ^testing.T) {
     thread.start(tc)
     t0 := time.tick_now()
     // Wait (bounded) until the ring is observably full, then cancel.
-    for !producer_is_full(ring_producer(&r)) {
+    for !consumer_is_full(ring_consumer(&r)) {
         if time.tick_since(t0) > WATCHDOG {
             break
         }

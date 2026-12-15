@@ -147,6 +147,17 @@ scheduler_saturating_playhead :: proc(t: ^testing.T) {
     testing.expect_value(t, scheduler_remaining_events(&f.sched), 1)
 }
 
+// Review F6: a nil sink is a reported error, not a crash, and changes nothing.
+@(test)
+scheduler_nil_sink_is_rejected :: proc(t: ^testing.T) {
+    f: Sched_Fixture
+    input := [?]Timed_Event(u32){ev(1, 0, 1)}
+    _ = scheduler_init(&f.sched, f.storage[:], f.scratch[:], input[:])
+    testing.expect_value(t, scheduler_process_block(&f.sched, 8, nil), Block_Status.Missing_Callback)
+    testing.expect_value(t, scheduler_playhead(&f.sched), u64(0))
+    testing.expect_value(t, scheduler_remaining_events(&f.sched), 1)
+}
+
 @(test)
 scheduler_rejects_bad_calls_without_mutation :: proc(t: ^testing.T) {
     f: Sched_Fixture

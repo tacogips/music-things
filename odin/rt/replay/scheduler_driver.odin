@@ -44,6 +44,8 @@ Sched_Expected :: struct {
     rendered:      int,
     prev_playhead: u64,
     steps:         int,
+    remaining:     int,
+    finished:      bool,
 }
 
 Sched_State :: struct {
@@ -63,7 +65,7 @@ Sched_State :: struct {
 
 SCHED_FIELDS :: []string{
     "playhead", "cursor", "dispatched", "offsets", "op", "frames_in", "seek_in",
-    "rendered", "prev_playhead", "steps",
+    "rendered", "prev_playhead", "steps", "remaining", "finished",
 }
 
 sched_decode_int_list :: proc(v: q.Value, a: mem.Allocator) -> (r: []int, err: q.Decode_Error) {
@@ -138,6 +140,16 @@ sched_decode_expected :: proc(row: q.Record, a: mem.Allocator) -> (r: Sched_Expe
         if e != nil { return r, q.in_field(e, "steps") }
         r.steps = x
     }
+    {
+        x, e := q.expect_int(q.field_value(row, "remaining"), int)
+        if e != nil { return r, q.in_field(e, "remaining") }
+        r.remaining = x
+    }
+    {
+        x, e := q.expect_bool(q.field_value(row, "finished"))
+        if e != nil { return r, q.in_field(e, "finished") }
+        r.finished = x
+    }
     return
 }
 
@@ -204,6 +216,8 @@ sched_compare :: proc(st: ^Sched_State, e: Sched_Expected, diffs: ^[dynamic]q.Fi
     ok = q.check_field(diffs, "rendered", e.rendered, st.rendered) && ok
     ok = q.check_field(diffs, "prev_playhead", e.prev_playhead, st.prev_playhead) && ok
     ok = q.check_field(diffs, "steps", e.steps, st.steps) && ok
+    ok = q.check_field(diffs, "remaining", e.remaining, rt.scheduler_remaining_events(&st.s)) && ok
+    ok = q.check_field(diffs, "finished", e.finished, rt.scheduler_is_finished(&st.s)) && ok
     ok = q.check_field(diffs, "callback_contract_violated", false, st.bad_span) && ok
     return ok
 }
