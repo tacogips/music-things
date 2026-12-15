@@ -129,7 +129,7 @@ cmd_quint :: proc(args: []string) -> int {
 			"run",
 			spec,
 			"--backend",
-			"rust"
+			"rust",
 			"--invariant",
 			invariant,
 			"--max-samples",
