@@ -126,7 +126,7 @@ depends = ["builds:prepare"]
 run = '''
 set -eu
 mkdir -p .raven/port-reference
-git archive --format=tar --output=.raven/port-reference/source.tar fd3d57a20411a9884e01310d8dfc867d1c63ee2f crates/rt
+git archive --format=tar --output=.raven/port-reference/source.tar fd3d57a20411a9884e01310d8dfc867d1c63ee2f crates/rt crates/pitch
 tar -xf .raven/port-reference/source.tar -C .raven/port-reference
 '''
 

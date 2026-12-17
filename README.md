@@ -3,7 +3,9 @@
 ## Odin migration
 
 The [design contract](odin/rt/design.md) covers the first application
-package. The migration workflow is [`rt-engine`](.riela/workflows/rt-engine).
+package. The [real-time engine](.riela/workflows/rt-engine-loop) has passed
+review for clock, transport, ring and scheduler. The next workflow covers
+[streaming pitch tracking](.riela/workflows/pitch-track).
 Use a checkout with Git history to prepare the archived Rust sources for review.
 The application tests use the pinned Raven submodule.
 
@@ -12,7 +14,8 @@ git submodule update --init --recursive
 mise install
 mise run build:port-raven
 mise run port:reference
-riela workflow validate rt-engine --workflow-definition-dir .riela/workflows
+riela workflow validate rt-engine-loop --workflow-definition-dir .riela/workflows
+riela workflow validate pitch-track --workflow-definition-dir .riela/workflows
 ```
 
 ## Verification examples
