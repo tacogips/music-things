@@ -72,6 +72,21 @@ def step(name, cmd, timeout=600, must_match=None):
     return text
 
 
+def complete_timing(text):
+    cases = re.findall(r"scenario=(\w+) frames=(\d+) iterations=256 .*overruns=\d+", text)
+    expected = {(scenario, size) for scenario in ("Empty", "Dense", "Wrap", "Seek", "Full_Drain")
+                for size in ("64", "128", "512")}
+    return len(cases) == len(expected) and set(cases) == expected
+
+
+def check_timing(mx):
+    text = step("odin-bench-speed", mx + ["odin", "test", PKG, f"-out:{OUT}/tests-speed",
+                ATTR, BAD_MEMORY, "-o:speed", "-define:ODIN_TEST_LOG_LEVEL=info",
+                "-define:ODIN_TEST_NAMES=rt.transport_timing_report"], 900, r"Finished 1 test in .*successful")
+    if text is not None and not complete_timing(text):
+        fail("odin-bench-speed", "expected each scenario and block size once", f"{OUT}/odin-bench-speed.log")
+
+
 def main():
     for tool in ("mise",):
         if not shutil.which(tool):
@@ -110,12 +125,7 @@ def main():
             m = re.search(r"Finished (\d+) tests?", text)
             if not m or int(m.group(1)) == 0 or "failed" in text.lower().split("finished")[-1]:
                 fail(name, "zero tests or failures reported", f"{OUT}/{name}.log")
-    # Optimized multi-scenario timing: 5 scenarios x 3 block sizes, with overrun counts.
-    text = step("odin-bench-speed", mx + ["odin", "test", PKG, f"-out:{OUT}/tests-speed",
-                ATTR, BAD_MEMORY, "-o:speed", "-define:ODIN_TEST_LOG_LEVEL=info",
-                "-test-name:transport_timing_report"], 900, r"Finished 1 test.*successful")
-    if text and len(re.findall(r"scenario=\w+ frames=\d+ .*overruns=\d+", text)) != 15:
-        fail("odin-bench-speed", "expected 15 scenario/frames reports", f"{OUT}/odin-bench-speed.log")
+    check_timing(mx)
     step("odin-check",mx + ["odin", "check", PKG, "-no-entry-point", ATTR], 300)
 
     # Lean proofs through Raven.
