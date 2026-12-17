@@ -975,10 +975,16 @@ transport_timing_report :: proc(t: ^testing.T) {
                 if scenario == .Empty {
                     tick = 1 << 40 // far beyond every block: nothing to dispatch
                 }
+                if scenario == .Dense {
+                    // Ticks 0..1 at 50 frames/tick: all 64 events land in
+                    // [0, 100) frames, so even a 64-frame block after seeking
+                    // to tick 0 dispatches every event.
+                    tick = u64(i % 2)
+                }
                 input[i] = tev(tick, u32(i), .Control, 0, 0, u32(i))
             }
             testing.expect(t, rig_init(&r, input[:]), "init")
-            trainer, _ := speed_trainer_init(0.5, 1.0, 0.25, 1)
+            trainer, _ := speed_trainer_init(1.0, 1.5, 0.25, 1)
             sink := make_tr_sink(&r.rec)
             ring_backing: [RING_SLOTS]Transport_Command
             ring: Ring(Transport_Command)
@@ -986,8 +992,12 @@ transport_timing_report :: proc(t: ^testing.T) {
             p := ring_producer(&ring)
             c := ring_consumer(&ring)
             if scenario == .Wrap {
-                rig_do(t, &r, cmd_set_loop(Loop_Region{10, 20, true}))
+                // One-tick loop (50 frames at speed 1, less at trainer
+                // speeds >= 1): every block of >= 64 frames from the loop
+                // start wraps at least once.
+                rig_do(t, &r, cmd_set_loop(Loop_Region{10, 11, true}))
                 rig_do(t, &r, cmd_set_speed_trainer(trainer, true))
+                rig_do(t, &r, cmd_seek_tick(10))
             }
             rig_do(t, &r, cmd_play())
 
@@ -995,6 +1005,7 @@ transport_timing_report :: proc(t: ^testing.T) {
             samples: [ITER]i64
             operations := 0
             overruns := 0
+            dispatched := 0
             for i in 0 ..< ITER {
                 // Untimed preparation.
                 #partial switch scenario {
@@ -1024,14 +1035,32 @@ transport_timing_report :: proc(t: ^testing.T) {
                 if f64(samples[i]) > budget_ns {
                     overruns += 1
                 }
+                for j in 0 ..< r.rec.n {
+                    if r.rec.items[j].kind == .Event {
+                        dispatched += 1
+                    }
+                }
+            }
+            if scenario == .Dense {
+                testing.expect(t, dispatched == 64 * ITER, "dense blocks must dispatch all 64 events every iteration")
+            }
+            if scenario == .Empty {
+                testing.expect(t, dispatched == 0, "empty blocks dispatch nothing")
+            }
+            if scenario == .Wrap {
+                testing.expect(t, transport_snapshot(&r.f.transport).loop_pass >= u32(ITER), "every wrap iteration must wrap at least once")
             }
             sorted := samples
             sort_i64(sorted[:])
             median := f64(sorted[ITER / 2])
             p99 := f64(sorted[ITER * 99 / 100])
             maxv := f64(sorted[ITER - 1])
+            backing_bytes := len(input) * size_of(Tick_Event(Midi)) +
+                len(r.f.transport.checkpoints) * size_of(Active_Notes) +
+                len(r.f.tempo.segments) * size_of(Tempo_Segment) +
+                RING_SLOTS * size_of(Transport_Command)
             log.infof(
-                "scenario=%v frames=%d iterations=%d operations=%d median=%.0fns p99=%.0fns max=%.0fns budget=%.0fns overruns=%d storage=%dB",
+                "scenario=%v frames=%d iterations=%d operations=%d median=%.0fns p99=%.0fns max=%.0fns budget=%.0fns overruns=%d storage=%dB backing=%dB dispatched=%d",
                 scenario,
                 frames,
                 ITER,
@@ -1042,6 +1071,8 @@ transport_timing_report :: proc(t: ^testing.T) {
                 budget_ns,
                 overruns,
                 size_of(Transport(Midi)),
+                backing_bytes,
+                dispatched,
             )
             testing.expect(t, median < budget_ns, "median block time exceeds the real-time budget")
         }

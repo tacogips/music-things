@@ -1,0 +1,7 @@
+{
+  "spec": "odin/rt/spec/ring.qnt",
+  "module": "ring",
+  "package": "ring_adapter",
+  "prefix": "ring",
+  "action": { "vars": ["op", "w", "n_in"] }
+}

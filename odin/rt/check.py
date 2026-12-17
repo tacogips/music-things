@@ -26,7 +26,8 @@ RAVEN = ".raven/raven"
 LEAN = ["RingBuffer", "RingExtra", "Scheduler", "SchedulerExtra",
         "Transport", "TransportExtra"]
 # (spec file, main module, invariant)
-QUINT = [("ring", "ring", "safe"), ("scheduler", "scheduler", "safe")]
+QUINT = [("ring", "ring", "safe"), ("scheduler", "scheduler", "safe"),
+         ("clock", "clock", "safe"), ("transport", "transport", "safe")]
 SEEDS = [1, 42, 20261215]
 results = []
 
@@ -138,6 +139,7 @@ def main():
     step("ir-obligations", [RAVEN, "ir", "obligations", f"{PKG}/core"], 600)
 
     core_bridge()
+    codegen_stage()
 
     # Never consume stale ITF left by a failed or interrupted generation.
     traces = []
@@ -242,13 +244,14 @@ def replay(work, traces):
     else:
         fail("mutant-replay", "no mutant replay binary was built")
     covered = {}
+    covered_input = {}
     for spec, path in traces:
         data = json.loads(path.read_text())
         last = len(data["states"]) - 1
         if last < 1:
             fail(path.name, "no transitions")
             continue
-        field = {"ring": "accepted", "scheduler": "cursor"}[spec]
+        field = SCALAR_FIELDS[spec]
         # Corrupt the scalar in the initial state (step 0) and the final state.
         for idx, label in ((0, "first"), (last, "last")):
             fresh = json.loads(path.read_text())
@@ -269,13 +272,62 @@ def replay(work, traces):
         fresh = json.loads(path.read_text())
         fresh["states"][1]["op"] = "tampered_op"
         expect_mismatch(exe, work, path, fresh, "op", 1, None)
+        # Corrupt an action input argument at a step whose op consumes it:
+        # replay must diverge at exactly that step.  For the ring the bulk
+        # count is clamped (min(n, free/available)), so flipping n_in only
+        # diverges where the flipped count changes the outcome or the
+        # rejected-push flag; a clamped flip (e.g. drain 5 on an empty
+        # ring) is indistinguishable in the recorded state by construction.
+        ifield, iops = INPUT_FIELDS[spec]
+        fresh = json.loads(path.read_text())
+        idx = next((i for i, st in enumerate(fresh["states"])
+                    if i >= 1 and st.get("op") in iops
+                    and input_flip_changes(spec, fresh["states"], i)), None)
+        if idx is not None:
+            value = fresh["states"][idx][ifield]
+            value["#bigint"] = str(int(value["#bigint"]) ^ 1)
+            covered_input[spec] = covered_input.get(spec, 0) + 1
+            expect_mismatch(exe, work, path, fresh, f"input-{ifield}", idx, None)
     for spec, fields in LIST_FIELDS.items():
         for lf in fields:
             if not covered.get((spec, lf)):
                 fail(f"itf-tamper-list-{spec}-{lf}", "no trace exercised this list field (zero coverage)")
+    for spec in INPUT_FIELDS:
+        if not covered_input.get(spec):
+            fail(f"itf-tamper-input-{spec}", "no trace exercised the input field (zero coverage)")
 
 
-LIST_FIELDS = {"ring": ["out", "model"], "scheduler": ["dispatched", "offsets"]}
+LIST_FIELDS = {"ring": ["out", "model"], "scheduler": ["dispatched", "offsets"],
+               "clock": [],
+               "transport": ["dispatched", "offsets", "releases", "notes", "queue"]}
+SCALAR_FIELDS = {"ring": "accepted", "scheduler": "cursor",
+                 "clock": "sample_out", "transport": "m100"}
+# (recorded input field, ops that consume it) for input-argument tamper.
+INPUT_FIELDS = {
+    "ring": ("n_in", {"push_bulk", "pop_bulk", "drain"}),
+    "scheduler": ("frames_in", {"process"}),
+    "clock": ("tick_in", {"tick_to_sample"}),
+    "transport": ("frames_in", {"process"}),
+}
+
+
+def input_flip_changes(spec, states, idx):
+    """Would flipping the input argument at step idx change the outcome?
+
+    Only the ring clamps its bulk argument; the other models record the
+    argument's effect unclamped, so any consuming step qualifies there.
+    """
+    if spec != "ring":
+        return True
+    n = int(states[idx]["n_in"]["#bigint"])
+    n2 = n ^ 1
+    if n2 < 0 or n2 > 6:
+        return True
+    prev_len = len(states[idx - 1].get("model") or [])
+    if states[idx].get("op") == "push_bulk":
+        free = 4 - prev_len
+        return min(n, free) != min(n2, free) or (min(n, free) < n) != (min(n2, free) < n2)
+    return min(n, prev_len) != min(n2, prev_len)
 
 
 def expect_mismatch(exe, work, path, data, label, idx, field):
@@ -292,6 +344,24 @@ def expect_mismatch(exe, work, path, data, label, idx, field):
     else:
         fail(name, f"expected rejection at step {idx}" + (f" field {field}" if field else "")
              + f", got exit {rc}", log)
+
+
+def codegen_stage():
+    """Verify the typed Quint adapters committed under odin/rt/replay are fresh.
+
+    Read-only: only `check-codegen` runs here.  Regeneration (`quint codegen`)
+    happens explicitly at authoring time whenever a `.qnt` schema changes,
+    never inside verification, so drift or hand-edits are detected and no
+    generated file is written outside `.raven` during a check run.
+    """
+    step("quint-check-codegen-clock", [RAVEN, "quint", "check-codegen",
+                                       f"{PKG}/replay/raven.model.json"], 600)
+    step("quint-check-codegen-transport", [RAVEN, "quint", "check-codegen",
+                                           f"{PKG}/replay/transport_adapter/raven.model.json"], 600)
+    step("quint-check-codegen-ring", [RAVEN, "quint", "check-codegen",
+                                      f"{PKG}/replay/ring_adapter/raven.model.json"], 600)
+    step("quint-check-codegen-scheduler", [RAVEN, "quint", "check-codegen",
+                                           f"{PKG}/replay/scheduler_adapter/raven.model.json"], 600)
 
 
 def core_bridge():
@@ -326,7 +396,9 @@ def mutant_stage(proof_parts):
 
     Lean: the unchanged proofs must fail on the re-extracted mutant, naming
     `right_boundary_pending` / `event_due_at_end_false`. Replay: a mutant build of the
-    production package must diverge from the clean scheduler traces.
+    production package must diverge from the clean scheduler traces. Quint: the
+    scheduler spec staged against the re-extracted mutant core.qnt must violate
+    `safe` under the standalone Rust simulator.
     """
     stage = Path(ROOT, OUT, "mutant")
     shutil.rmtree(stage, ignore_errors=True)
@@ -334,6 +406,8 @@ def mutant_stage(proof_parts):
                     ignore=shutil.ignore_patterns("*.log"))
     link = stage / "vendor"
     link.symlink_to(Path(ROOT, "vendor"))
+    link2 = stage / "quint-odin"
+    link2.symlink_to(Path(ROOT, "quint-odin"))
     src = stage / "odin" / "rt" / "core" / "decisions.odin"
     text = src.read_text()
     if text.count(MUTATION[0]) != 1:
@@ -359,6 +433,26 @@ def mutant_stage(proof_parts):
                                     f"{OUT}/mutant/odin/rt/replay", f"-out:{exe}", ATTR], 600) is None:
         return
     mutant_exe[0] = exe
+    # Quint leg: re-extract the mutated core to Quint, stage the scheduler
+    # spec against it, and require an invariant counterexample.  The mutant
+    # event_due (`<=`) dispatches the boundary event one block early, which
+    # the independent complete_ok interval filter in scheduler.qnt rejects.
+    mquint = f"{OUT}/mutant/core.qnt"
+    if step("mutant-extract-quint", [RAVEN, "ir", "extract-quint", mcore, "-o", mquint], 600) is None:
+        return
+    harness = Path(ROOT, OUT, "mutant", "harness")
+    harness.mkdir(parents=True, exist_ok=True)
+    spec_text = Path(ROOT, PKG, "spec", "scheduler.qnt").read_text()
+    spec_text = spec_text.replace('from "../../../.raven/rt/core"', 'from "../core"')
+    (harness / "scheduler.qnt").write_text(spec_text)
+    rc, text, log = run("mutant-quint-run",
+                        ["mise", "exec", "--", "quint", "run", f"{OUT}/mutant/harness/scheduler.qnt",
+                         "--main", "scheduler", "--invariant", "safe", "--backend", "rust",
+                         "--max-samples", "500", "--max-steps", "32", "--seed", "42"], 600)
+    if rc == 1 and "[violation]" in text and ("safe" in text or "complete_ok" in text):
+        ok("mutant-quint-run", log)
+    else:
+        fail("mutant-quint-run", f"no Quint invariant counterexample on the mutant (exit {rc})", log)
 
 
 def failing_theorems(text, source):

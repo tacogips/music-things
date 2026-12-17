@@ -1,6 +1,6 @@
 package main
 
-// Replays ITF traces produced by `quint run odin/rt/spec/{ring,scheduler}.qnt
+// Replays ITF traces produced by `quint run odin/rt/spec/{ring,scheduler,clock,transport}.qnt
 // --out-itf=...` against the production rt package. The model is selected from
 // the trace's declared variables. Usage: replay TRACE...
 //
@@ -11,12 +11,14 @@ package main
 import "core:fmt"
 import "core:mem"
 import "core:os"
-import q "../../../vendor/raven/quint-odin"
+import q "../../../quint-odin"
 
 Model :: enum {
     Unknown,
     Ring,
     Scheduler,
+    Clock,
+    Transport,
 }
 
 // Unreadable or malformed traces are routed to the ring driver, whose
@@ -26,6 +28,10 @@ model_of :: proc(path: string) -> (Model, int) {
     derr, oerr := q.read_trace(&tr, path, context.allocator)
     if oerr != nil || derr != nil { return .Unknown, 0 }
     defer q.destroy_trace(&tr)
+    for v in tr.vars {
+        if v == "sample_out" { return .Clock, len(tr.states) }
+        if v == "queue" { return .Transport, len(tr.states) }
+    }
     for v in tr.vars {
         if v == "cursor" { return .Scheduler, len(tr.states) }
     }
@@ -51,6 +57,10 @@ run :: proc() -> int {
         switch model {
         case .Scheduler:
             ok = q.replay_file(sched_driver(), path, &f)
+        case .Clock:
+            ok = q.replay_file(clock_driver(), path, &f)
+        case .Transport:
+            ok = q.replay_file(transport_driver(), path, &f)
         case .Ring, .Unknown:
             ok = q.replay_file(ring_driver(), path, &f)
         }

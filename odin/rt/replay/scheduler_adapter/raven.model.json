@@ -1,0 +1,7 @@
+{
+  "spec": "odin/rt/spec/scheduler.qnt",
+  "module": "scheduler",
+  "package": "scheduler_adapter",
+  "prefix": "scheduler",
+  "action": { "vars": ["op", "frames_in", "seek_in"] }
+}

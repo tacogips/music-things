@@ -6,9 +6,13 @@
 // at u64 maximum is covered by proofs/SchedulerExtra.lean and the native tests,
 // not by this unbounded-integer model.
 //
-// Status: written without a Quint run available in the authoring session; type-check
-// and simulate it first (see implementation.md).
+// The process/seek actions call the extracted rt_core decisions
+// (block_end, event_due, event_offset) and record their fault flags;
+// `safe` requires no fault alongside the independent interval invariants.
+// Mutating event_due in the extracted core breaks complete_ok here.
 module scheduler {
+  import rt_core as rc from "../../../.raven/rt/core"
+
   val MAX_STEPS = 32
 
   // (sample, order, id) already in the stable sorted order (sample, order, input index).
@@ -28,9 +32,14 @@ module scheduler {
   var steps: int
   var remaining: int
   var finished: bool
+  var faulted: bool
 
   pure def sample_of(e: (int, int, int)): int = e._1
   pure def id_of(e: (int, int, int)): int = e._3
+  pure def due_ret(sample: int, end: int): bool = rc::event_due(sample, end).ret
+  pure def due_fault(sample: int, end: int): bool = rc::event_due(sample, end).fault
+  pure def offset_ret(sample: int, ph: int): int = rc::event_offset(sample, ph).ret
+  pure def offset_fault(sample: int, ph: int): bool = rc::event_offset(sample, ph).fault
 
   // Events due in [lo, hi): the sorted subsequence, in order.
   pure def due(lo: int, hi: int): List[int] =
@@ -49,21 +58,24 @@ module scheduler {
     steps' = 0,
     remaining' = length(EVENTS),
     finished' = false,
+    faulted' = false,
   }
 
   // Process a block of f frames: dispatch every cursor event strictly before the end, once.
   action process(f: int): bool = {
-    val end = playhead + f
+    val endr = rc::block_end(playhead, f)
+    val endv = endr.ret
     val first = cursor
-    val count = EVENTS.slice(cursor, length(EVENTS)).select(e => e._1 < end).length()
+    val count = EVENTS.slice(cursor, length(EVENTS)).select(e => due_ret(e._1, endv)).length()
+    val off_fault = range(first, first + count).foldl(false, (acc, i) => acc or offset_fault(EVENTS.nth(i)._1, playhead))
     all {
       steps < MAX_STEPS,
       f >= 0,
       f <= 8,
       cursor' = cursor + count,
       dispatched' = range(first, first + count).foldl(List(), (l, i) => l.append(EVENTS.nth(i)._3)),
-      offsets' = range(first, first + count).foldl(List(), (l, i) => l.append(EVENTS.nth(i)._1 - playhead)),
-      playhead' = end,
+      offsets' = range(first, first + count).foldl(List(), (l, i) => l.append(offset_ret(EVENTS.nth(i)._1, playhead))),
+      playhead' = endv,
       op' = "process",
       frames_in' = f,
       seek_in' = 0,
@@ -72,26 +84,32 @@ module scheduler {
       steps' = steps + 1,
       remaining' = length(EVENTS) - (cursor + count),
       finished' = cursor + count == length(EVENTS),
+      faulted' = if (off_fault) true else endr.fault,
     }
   }
 
   // Seek lower-bounds the cursor: every tie at the destination stays pending.
-  action seek(s: int): bool = all {
-    steps < MAX_STEPS,
-    s >= 0,
-    s <= 14,
-    playhead' = s,
-    cursor' = EVENTS.select(e => e._1 < s).length(),
-    dispatched' = List(),
-    offsets' = List(),
-    op' = "seek",
-    frames_in' = 0,
-    seek_in' = s,
-    rendered' = 0,
-    prev_playhead' = playhead,
-    steps' = steps + 1,
-    remaining' = length(EVENTS) - EVENTS.select(e => e._1 < s).length(),
-    finished' = EVENTS.select(e => e._1 < s).length() == length(EVENTS),
+  action seek(s: int): bool = {
+    val cnt = EVENTS.select(e => due_ret(e._1, s)).length()
+    val ev_fault = range(0, length(EVENTS)).foldl(false, (acc, i) => acc or due_fault(EVENTS.nth(i)._1, s))
+    all {
+      steps < MAX_STEPS,
+      s >= 0,
+      s <= 14,
+      playhead' = s,
+      cursor' = cnt,
+      dispatched' = List(),
+      offsets' = List(),
+      op' = "seek",
+      frames_in' = 0,
+      seek_in' = s,
+      rendered' = 0,
+      prev_playhead' = playhead,
+      steps' = steps + 1,
+      remaining' = length(EVENTS) - cnt,
+      finished' = cnt == length(EVENTS),
+      faulted' = ev_fault,
+    }
   }
 
   action process_any = {
@@ -127,7 +145,8 @@ module scheduler {
     else true
   // remaining/finished mirror scheduler_remaining_events / scheduler_is_finished.
   val remaining_ok = remaining == length(EVENTS) - cursor and finished == (remaining == 0)
-  val safe = advance_ok and cursor_ok and complete_ok and offsets_ok and remaining_ok
+  val no_overflow = not(faulted)
+  val safe = advance_ok and cursor_ok and complete_ok and offsets_ok and remaining_ok and no_overflow
 
   // ------------------------------------------------------------ reachability witnesses
   val witness_no_ties = not(op == "process" and length(offsets) >= 3)

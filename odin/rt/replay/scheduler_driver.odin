@@ -11,12 +11,17 @@ package main
 //   dispatched, offsets         -> ids / offsets seen by Event_Sink.on_event
 //   rendered                    -> sum of Event_Sink.render spans (must be contiguous from 0)
 //   prev_playhead, steps, op    -> driver bookkeeping of what it applied
-// Only inputs (op, frames_in, seek_in) are decoded into actions. Every other
-// field is compared against the value the production code produced; nothing is
-// copied from the expected state into the actual state.
+// Decoders are the generated adapters in scheduler_adapter/
+// (raven.model.json there, checked by `raven quint check-codegen`); the
+// wrapper below maps the generated Action onto the driver union.  Every
+// other field is compared against the value the production code produced;
+// nothing is copied from the expected state into the actual state.  `op`
+// is action-only in the generated Expected and is rejected in decode when
+// unknown.
 
 import "core:mem"
-import q "../../../vendor/raven/quint-odin"
+import q "../../../quint-odin"
+import sa "scheduler_adapter"
 import rt "../"
 
 SCHED_N :: 6
@@ -35,25 +40,12 @@ Sched_Action :: union {
     Sched_Seek,
 }
 
-Sched_Expected :: struct {
-    op:            string,
-    playhead:      u64,
-    cursor:        int,
-    dispatched:    []int,
-    offsets:       []int,
-    rendered:      int,
-    prev_playhead: u64,
-    steps:         int,
-    remaining:     int,
-    finished:      bool,
-}
-
 Sched_State :: struct {
     s:             rt.Sample_Scheduler(int),
     storage:       [SCHED_N]rt.Timed_Event(int),
     scratch:       [SCHED_N]rt.Timed_Event(int),
-    disp:          [SCHED_MAX_OUT]int,
-    offs:          [SCHED_MAX_OUT]int,
+    disp:          [SCHED_MAX_OUT]i64,
+    offs:          [SCHED_MAX_OUT]i64,
     nd:            int,
     rendered:      int,
     next_off:      int,
@@ -63,94 +55,18 @@ Sched_State :: struct {
     op:            string,
 }
 
-SCHED_FIELDS :: []string{
-    "playhead", "cursor", "dispatched", "offsets", "op", "frames_in", "seek_in",
-    "rendered", "prev_playhead", "steps", "remaining", "finished",
-}
-
-sched_decode_int_list :: proc(v: q.Value, a: mem.Allocator) -> (r: []int, err: q.Decode_Error) {
-    l := q.expect_list(v) or_return
-    out := q.alloc_slice(int, len(l), a) or_return
-    for item, i in l {
-        x, e := q.expect_int(item, int)
-        if e != nil { return nil, q.in_index(e, i) }
-        out[i] = x
-    }
-    return out, nil
-}
-
 sched_decode_action :: proc(row: q.Record, a: mem.Allocator) -> (Sched_Action, q.Decode_Error) {
-    if e := q.require_exact_fields(row, SCHED_FIELDS); e != nil { return nil, e }
-    op, e := q.expect_string(q.field_value(row, "op"))
-    if e != nil { return nil, q.in_field(e, "op") }
-    switch op {
+    act, err := sa.decode_action(row, a)
+    if err != nil { return nil, err }
+    switch act.op {
     case "init":
         return Sched_Init{}, nil
     case "process":
-        f, fe := q.expect_int(q.field_value(row, "frames_in"), int)
-        if fe != nil { return nil, q.in_field(fe, "frames_in") }
-        return Sched_Process{f}, nil
+        return Sched_Process{int(act.frames_in)}, nil
     case "seek":
-        s, se := q.expect_int(q.field_value(row, "seek_in"), u64)
-        if se != nil { return nil, q.in_field(se, "seek_in") }
-        return Sched_Seek{s}, nil
+        return Sched_Seek{u64(act.seek_in)}, nil
     }
     return nil, q.Decode_Fault{.Type_Mismatch, "unknown action op", 0}
-}
-
-sched_decode_expected :: proc(row: q.Record, a: mem.Allocator) -> (r: Sched_Expected, err: q.Decode_Error) {
-    q.require_exact_fields(row, SCHED_FIELDS) or_return
-    {
-        x, e := q.expect_string(q.field_value(row, "op"))
-        if e != nil { return r, q.in_field(e, "op") }
-        r.op = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "playhead"), u64)
-        if e != nil { return r, q.in_field(e, "playhead") }
-        r.playhead = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "cursor"), int)
-        if e != nil { return r, q.in_field(e, "cursor") }
-        r.cursor = x
-    }
-    {
-        x, e := sched_decode_int_list(q.field_value(row, "dispatched"), a)
-        if e != nil { return r, q.in_field(e, "dispatched") }
-        r.dispatched = x
-    }
-    {
-        x, e := sched_decode_int_list(q.field_value(row, "offsets"), a)
-        if e != nil { return r, q.in_field(e, "offsets") }
-        r.offsets = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "rendered"), int)
-        if e != nil { return r, q.in_field(e, "rendered") }
-        r.rendered = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "prev_playhead"), u64)
-        if e != nil { return r, q.in_field(e, "prev_playhead") }
-        r.prev_playhead = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "steps"), int)
-        if e != nil { return r, q.in_field(e, "steps") }
-        r.steps = x
-    }
-    {
-        x, e := q.expect_int(q.field_value(row, "remaining"), int)
-        if e != nil { return r, q.in_field(e, "remaining") }
-        r.remaining = x
-    }
-    {
-        x, e := q.expect_bool(q.field_value(row, "finished"))
-        if e != nil { return r, q.in_field(e, "finished") }
-        r.finished = x
-    }
-    return
 }
 
 sched_on_event :: proc(user: rawptr, offset: int, event: ^int) {
@@ -159,8 +75,8 @@ sched_on_event :: proc(user: rawptr, offset: int, event: ^int) {
         st.bad_span = true
         return
     }
-    st.disp[st.nd] = event^
-    st.offs[st.nd] = offset
+    st.disp[st.nd] = i64(event^)
+    st.offs[st.nd] = i64(offset)
     st.nd += 1
 }
 
@@ -207,17 +123,20 @@ sched_apply_step :: proc(st: ^Sched_State, a: Sched_Action) -> bool {
     return false
 }
 
-sched_compare :: proc(st: ^Sched_State, e: Sched_Expected, diffs: ^[dynamic]q.Field_Diff) -> bool {
-    ok := q.check_field(diffs, "op", e.op, st.op)
-    ok = q.check_field(diffs, "playhead", e.playhead, rt.scheduler_playhead(&st.s)) && ok
-    ok = q.check_field(diffs, "cursor", e.cursor, rt.scheduler_cursor(&st.s)) && ok
+sched_compare :: proc(st: ^Sched_State, e: sa.Expected, diffs: ^[dynamic]q.Field_Diff) -> bool {
+    ok := q.check_field(diffs, "playhead", e.playhead, i64(rt.scheduler_playhead(&st.s)))
+    ok = q.check_field(diffs, "cursor", e.cursor, i64(rt.scheduler_cursor(&st.s))) && ok
     ok = q.check_list(diffs, "dispatched", e.dispatched, st.disp[:st.nd]) && ok
     ok = q.check_list(diffs, "offsets", e.offsets, st.offs[:st.nd]) && ok
-    ok = q.check_field(diffs, "rendered", e.rendered, st.rendered) && ok
-    ok = q.check_field(diffs, "prev_playhead", e.prev_playhead, st.prev_playhead) && ok
-    ok = q.check_field(diffs, "steps", e.steps, st.steps) && ok
-    ok = q.check_field(diffs, "remaining", e.remaining, rt.scheduler_remaining_events(&st.s)) && ok
+    ok = q.check_field(diffs, "rendered", e.rendered, i64(st.rendered)) && ok
+    ok = q.check_field(diffs, "prev_playhead", e.prev_playhead, i64(st.prev_playhead)) && ok
+    ok = q.check_field(diffs, "steps", e.steps, i64(st.steps)) && ok
+    ok = q.check_field(diffs, "remaining", e.remaining, i64(rt.scheduler_remaining_events(&st.s))) && ok
     ok = q.check_field(diffs, "finished", e.finished, rt.scheduler_is_finished(&st.s)) && ok
+    // Extracted block_end/event_due/event_offset cannot fault on in-range
+    // inputs (saturating add, guarded subtractions); production returns
+    // plain values, so the mirrored fault flag is false.
+    ok = q.check_field(diffs, "faulted", e.faulted, false) && ok
     ok = q.check_field(diffs, "callback_contract_violated", false, st.bad_span) && ok
     return ok
 }
@@ -231,11 +150,11 @@ sched_action_name :: proc(a: Sched_Action) -> string {
     return "?"
 }
 
-sched_driver :: proc() -> q.Driver(Sched_State, Sched_Expected, Sched_Action) {
+sched_driver :: proc() -> q.Driver(Sched_State, sa.Expected, Sched_Action) {
     return {
         name            = "rt.scheduler",
         decode_action   = sched_decode_action,
-        decode_expected = sched_decode_expected,
+        decode_expected = sa.decode_expected,
         apply_init      = sched_apply_init,
         apply_step      = sched_apply_step,
         compare         = sched_compare,

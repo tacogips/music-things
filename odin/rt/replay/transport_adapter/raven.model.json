@@ -1,0 +1,16 @@
+{
+  "spec": "odin/rt/spec/transport.qnt",
+  "module": "transport",
+  "package": "transport_adapter",
+  "prefix": "transport",
+  "action": {
+    "vars": [
+      "op",
+      "frames_in",
+      "cmd_in",
+      "seek_in",
+      "speed_in",
+      "aux_in"
+    ]
+  }
+}

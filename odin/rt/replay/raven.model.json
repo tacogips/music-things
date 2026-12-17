@@ -1,0 +1,7 @@
+{
+  "spec": "odin/rt/spec/clock.qnt",
+  "module": "clock",
+  "package": "main",
+  "prefix": "clock",
+  "action": { "vars": ["op", "tick_in", "speed_in", "sample_in", "pass_in", "pps_in", "wrap_in"] }
+}
