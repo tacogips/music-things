@@ -6,11 +6,8 @@ Run from the repository root:
     mise exec -- python -B odin/pitch/check.py
 
 Every step runs in the foreground with a hard timeout and a complete
-log. Evidence (Quint ITF traces, replay protocols, harness binaries,
-corrupted-trace controls) is generated fresh in a private temporary
-directory under TMPDIR on every run; nothing is reused from earlier
-runs. Logs go to .raven/pitch when writable, otherwise to the
-temporary directory (recorded in the output). The script exits
+log. Each run keeps its logs, traces and binaries together in a fresh
+directory below the checkout's configured .raven link. The script exits
 nonzero on any failure, missing result, mismatch, stale evidence,
 timeout, crash or unexpected failure, and prints the success marker
 only after every step passes:
@@ -61,7 +58,7 @@ def run(name, cmd, timeout=600, env_extra=None, cwd=None):
     log = LOGDIR / f"{name}.log"
     env = dict(os.environ)
     if TMP is not None:
-        env["TMPDIR"] = str(TMP)
+        env.update(TMPDIR=str(TMP), TMP=str(TMP), TEMP=str(TMP))
     if env_extra:
         env.update(env_extra)
     try:
@@ -378,46 +375,12 @@ def main():
     if not shutil.which("mise"):
         print("missing tool: mise (run via: mise exec -- python -B odin/pitch/check.py)")
         return 2
-    TMP = Path(tempfile.mkdtemp(prefix="pitch-check."))
-    # Logs: prefer .raven/pitch (AGENTS.md) when writable in this
-    # environment; otherwise keep them in the private temp directory.
+    # Use the same build path resolver as mise, including for direct invocation.
+    subprocess.run([sys.executable, "-B", "cli/build_paths.py"], cwd=ROOT, check=True)
+    TMP = Path(tempfile.mkdtemp(prefix="pitch-check.", dir=(ROOT / ".raven").resolve()))
     LOGDIR = TMP / "logs"
     LOGDIR.mkdir()
-    log_note = "sandbox: .raven not writable, logs in temp dir"
-    try:
-        probe_dir = ROOT / ".raven" / "pitch"
-        probe_dir.mkdir(exist_ok=True)
-        probe = probe_dir / ".check-write-probe"
-        probe.write_text("probe\n")
-        probe.unlink()
-        LOGDIR = probe_dir
-        log_note = ".raven/pitch"
-    except OSError:
-        pass
-    # Sandbox fallback: if mise's state/cache dirs are unwritable
-    # (worker sandbox), redirect them under TMP for child mise
-    # processes. Installed tools (data dir) are untouched.
-    def _writable_dir(path):
-        try:
-            path.mkdir(parents=True, exist_ok=True)
-            probe = path / ".pitch-probe"
-            probe.write_text("x\n")
-            probe.unlink()
-            return True
-        except OSError:
-            return False
-
-    if "MISE_STATE_DIR" not in os.environ:
-        state_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state") / "mise"
-        if not _writable_dir(state_dir):
-            os.environ["MISE_STATE_DIR"] = str(TMP / "mise-state")
-            print(f"pitch check: mise state dir unwritable, using {os.environ['MISE_STATE_DIR']}", flush=True)
-    if "MISE_CACHE_DIR" not in os.environ:
-        cache_dir = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "mise"
-        if not _writable_dir(cache_dir):
-            os.environ["MISE_CACHE_DIR"] = str(TMP / "mise-cache")
-            print(f"pitch check: mise cache dir unwritable, using {os.environ['MISE_CACHE_DIR']}", flush=True)
-    print(f"pitch check: tmp={TMP} logdir={log_note}", flush=True)
+    print(f"pitch check: evidence={TMP}", flush=True)
 
     step("odin-version", MX + ["odin", "version"], 60, r"dev-2026")
     step("quint-version", MX + ["quint", "--version"], 60, r"0\.35")
@@ -561,27 +524,8 @@ def main():
                              [str(ROOT / RAVEN), "lean", "prove", f"{PKG}/Tracker.lean"],
                              900, env_extra=raven_env)
     if rc != 0 or not re.search(lean_re, lean_text):
-        # Retry once in a staged tree with a real writable .raven
-        # (worker-sandbox fallback; staged copies are byte-identical
-        # to the repo files). The retry must pass the same strict
-        # axiom-audit check below; a double failure stays a failure.
-        stage = TMP / "lean-run"
-        (stage / "odin" / "pitch").mkdir(parents=True, exist_ok=True)
-        (stage / ".raven" / "audit").mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / PKG / "Tracker.lean", stage / "odin" / "pitch" / "Tracker.lean")
-        shutil.copytree(ROOT / "lean-odin", stage / "lean-odin", dirs_exist_ok=True)
-        stage_env = {"RAVEN_LEAN_OLEAN": str(stage / ".raven" / "olean"),
-                     "RAVEN_LEAN_OUT": str(stage / ".raven")}
-        rc, lean_text, log = run(
-            "lean-prove-sandbox-retry",
-            [str(ROOT / RAVEN), "lean", "prove", f"{PKG}/Tracker.lean"],
-            900, env_extra=stage_env, cwd=stage)
-        print("lean-prove: staged-tree retry (exit %d)" % rc, flush=True)
-        if rc != 0 or not re.search(lean_re, lean_text):
-            fail("lean-prove", f"exit {rc}", log)
-            lean_text = None
-        else:
-            ok("lean-prove", f"(log: {log})")
+        fail("lean-prove", f"exit {rc}", log)
+        lean_text = None
     else:
         ok("lean-prove", f"(log: {log})")
     if lean_text:
@@ -607,60 +551,7 @@ def main():
          "--backend", "tlc", "--invariant", "safe"],
         900, env_extra=raven_env)
     if rc != 0 or "No violation found" not in tlc_text:
-        # Retry once behind a GENERATED mktemp shim (in TMP, never
-        # checked in) that rewrites bare/relative templates under a
-        # private space-free temp root, from a staged workdir. This
-        # covers macOS mktemp ignoring TMPDIR / unwritable confstr
-        # temp dirs in sandboxes. The retry must pass the same
-        # strict "No violation found" check below; no skip is taken
-        # (a socket-bind denial still fails the step, as it must).
-        real_mktemp = shutil.which("mktemp") or "/usr/bin/mktemp"
-        # Apalache's launcher word-splits paths with spaces, so the
-        # retry temp root must be space-free: prefer /tmp.
-        tlc_base = Path("/tmp") if Path("/tmp").is_dir() else TMP
-        tlc_root = Path(tempfile.mkdtemp(prefix="pitch-tlc.", dir=str(tlc_base)))
-        shim_dir = tlc_root / "shimbin"
-        shim_dir.mkdir(exist_ok=True)
-        tlc_tmp = tlc_root / "tlc-temp"
-        tlc_tmp.mkdir(exist_ok=True)
-        shim = shim_dir / "mktemp"
-        shim.write_text(
-            "#!/bin/bash\n"
-            f"REAL='{real_mktemp}'\n"
-            f"DIR='{tlc_tmp}'\n"
-            "args=()\n"
-            "has_template=0\n"
-            "take_next=0\n"
-            'for a in "$@"; do\n'
-            '  if [ "$take_next" = 1 ]; then\n'
-            '    case "$a" in */*) args+=("$a") ;; *) args+=("$DIR/$a.XXXXXXXXXX") ;; esac\n'
-            "    has_template=1; take_next=0; continue\n"
-            "  fi\n"
-            '  case "$a" in\n'
-            "    -t) take_next=1 ;;\n"
-            '    *XXX*) has_template=1; case "$a" in */*) args+=("$a") ;; *) args+=("$DIR/$a") ;; esac ;;\n'
-            '    *) args+=("$a") ;;\n'
-            "  esac\n"
-            "done\n"
-            'if [ "$has_template" = 0 ]; then args+=("$DIR/mktemp.XXXXXXXXXX"); fi\n'
-            'exec "$REAL" "${args[@]}"\n')
-        shim.chmod(0o755)
-        shim_env = dict(raven_env)
-        shim_env["PATH"] = f"{shim_dir}:{os.environ.get('PATH', '')}"
-        # Apalache also writes ./_apalache-out under the cwd; run
-        # the retry from a staged workdir with the absolute spec.
-        stage2 = tlc_root / "work"
-        (stage2 / "_apalache-out").mkdir(parents=True, exist_ok=True)
-        rc, tlc_text, log = run(
-            "quint-tlc-sandbox-retry",
-            [str(ROOT / RAVEN), "quint", "verify", str(ROOT / PKG / "tracker.qnt"),
-             "--backend", "tlc", "--invariant", "safe"],
-            900, env_extra=shim_env, cwd=stage2)
-        print("quint-tlc: sandbox mktemp-shim retry (exit %d)" % rc, flush=True)
-        if rc != 0 or "No violation found" not in tlc_text:
-            fail("quint-tlc", f"exit {rc}", log)
-        else:
-            ok("quint-tlc", f"(log: {log})")
+        fail("quint-tlc", f"exit {rc}", log)
     else:
         ok("quint-tlc", f"(log: {log})")
 
@@ -678,7 +569,6 @@ def main():
 
 
 def finish(harness, expected, meta_hex, test_count):
-    TMP2 = TMP
     # Fixture parity against the pinned originals (collective 15 rows).
     fixture_text = None
     if harness is not None:
@@ -948,7 +838,7 @@ def finish(harness, expected, meta_hex, test_count):
                 mutation_ok = False
 
     failures = sum(1 for r in results if r[1] == "FAIL")
-    print(f"diagnostics: tmp={TMP2} logdir={LOGDIR} tests={test_count} "
+    print(f"diagnostics: evidence={TMP} logdir={LOGDIR} tests={test_count} "
           f"timings={len(timing_lines)}", flush=True)
     for ln in timing_lines:
         print(f"diagnostic {ln}", flush=True)

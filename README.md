@@ -4,8 +4,11 @@
 
 The [design contract](odin/rt/design.md) covers the first application
 package. The [real-time engine](.riela/workflows/rt-engine-loop) has passed
-review for clock, transport, ring and scheduler. The next workflow covers
-[streaming pitch tracking](.riela/workflows/pitch-track).
+review for clock, transport, ring and scheduler. The [streaming pitch tracker](odin/pitch/design.md) has passed
+[package review](odin/pitch/review.md). Run `mise run test:pitch` to compare
+the tracker with 15 archived fixtures, replay the streaming model and
+verify that corrupted traces and an altered estimator fail. Each run
+records its evidence in a private `.raven/pitch-check.*` directory.
 Use a checkout with Git history to prepare the archived Rust sources for review.
 The application tests use the pinned Raven submodule.
 

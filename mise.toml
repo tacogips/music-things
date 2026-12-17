@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -168,3 +168,8 @@ $r lean prove "$d/Checked.lean"
 [tasks."test:rt-native"]
 depends = ["builds:prepare"]
 run = "odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true -out:.raven/rt-native"
+
+[tasks."test:pitch"]
+description = "Check pitch estimates, streaming replay and failure controls against pinned DYWA fixtures"
+depends = ["build:port-raven", "port:reference"]
+run = "python -B odin/pitch/check.py"
