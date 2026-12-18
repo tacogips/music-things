@@ -26,6 +26,8 @@ module scheduler {
   var rendered: int
   var prev_playhead: int
   var steps: int
+  var remaining: int
+  var finished: bool
 
   pure def sample_of(e: (int, int, int)): int = e._1
   pure def id_of(e: (int, int, int)): int = e._3
@@ -45,6 +47,8 @@ module scheduler {
     rendered' = 0,
     prev_playhead' = 0,
     steps' = 0,
+    remaining' = length(EVENTS),
+    finished' = false,
   }
 
   // Process a block of f frames: dispatch every cursor event strictly before the end, once.
@@ -66,6 +70,8 @@ module scheduler {
       rendered' = f,
       prev_playhead' = playhead,
       steps' = steps + 1,
+      remaining' = length(EVENTS) - (cursor + count),
+      finished' = cursor + count == length(EVENTS),
     }
   }
 
@@ -84,6 +90,8 @@ module scheduler {
     rendered' = 0,
     prev_playhead' = playhead,
     steps' = steps + 1,
+    remaining' = length(EVENTS) - EVENTS.select(e => e._1 < s).length(),
+    finished' = EVENTS.select(e => e._1 < s).length() == length(EVENTS),
   }
 
   action process_any = {
@@ -117,11 +125,25 @@ module scheduler {
   val offsets_ok =
     if (op == "process") offsets.foldl(true, (ok, o) => ok and o >= 0 and o < frames_in)
     else true
-  val safe = advance_ok and cursor_ok and complete_ok and offsets_ok
+  // remaining/finished mirror scheduler_remaining_events / scheduler_is_finished.
+  val remaining_ok = remaining == length(EVENTS) - cursor and finished == (remaining == 0)
+  val safe = advance_ok and cursor_ok and complete_ok and offsets_ok and remaining_ok
 
   // ------------------------------------------------------------ reachability witnesses
   val witness_no_ties = not(op == "process" and length(offsets) >= 3)
   val witness_never_zero_block = not(op == "process" and frames_in == 0)
   val witness_never_finished = cursor < length(EVENTS)
   val witness_never_seek_back = not(op == "seek" and prev_playhead > playhead)
+
+  // ------------------------------------------------------------ directed traces
+  // Ties at sample 3 dispatch in order; a block ending exactly at an event
+  // leaves it pending.
+  run directed_ties = init.then(process(3)).then(process(1)).then(process(0))
+    .then(process(4)).then(process(8))
+  // Seek back and forward: destination ties stay pending, then drain.
+  run directed_seek = init.then(process(8)).then(seek(3)).then(process(1))
+    .then(seek(0)).then(process(8)).then(seek(14)).then(process(2))
+  // Run past the last event with zero-length blocks in between.
+  run directed_finish = init.then(process(0)).then(process(8)).then(process(5))
+    .then(process(0)).then(seek(12)).then(process(1))
 }
