@@ -20,3 +20,5 @@ __pycache__/
 *.pyc
 /.riela/*
 !/.riela/workflows/
+
+/ODIN-HANDOFF-*.md
