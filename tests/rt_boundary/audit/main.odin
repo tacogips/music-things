@@ -4,6 +4,10 @@ import "core:fmt"
 import "core:os"
 
 Rec :: struct { n, pos: int, ids, off: [16]int }
+count_drain :: proc(user: rawptr, item: ^int) {
+    count := (^int)(user)
+    count^ += 1
+}
 event :: proc(user:rawptr, off:int, p:^int) {
     r := (^Rec)(user)
     assert(r.pos == off)
@@ -79,6 +83,10 @@ main :: proc() {
     p,c:=rt.ring_producer(&ring),rt.ring_consumer(&ring)
     input:=[5]int{10,11,12,13,14}
     assert(rt.producer_push_slice(p,input[:])==4 && !rt.producer_try_push(p,14))
+    assert(rt.producer_push_slice(p,input[:0])==0)
+    assert(rt.consumer_drain(c,0,nil,nil)==0 && rt.consumer_len(c)==4)
+    visited := 0
+    assert(rt.consumer_drain(c,0,&visited,count_drain)==0 && visited==0 && rt.consumer_len(c)==4)
     dst:=[5]int{-1,-1,-1,-1,-1}
     assert(rt.consumer_pop_slice(c,dst[:0])==0 && rt.consumer_len(c)==4)
     assert(rt.consumer_pop_slice(c,dst[:])==4 && dst==[5]int{10,11,12,13,-1})
