@@ -159,6 +159,8 @@ module scheduler {
   // leaves it pending.
   run directed_ties = init.then(process(3)).then(process(1)).then(process(0))
     .then(process(4)).then(process(8))
+  run directed_ties_deferred = init.then(process(3)).then(process(0)).then(process(1))
+
   // Seek back and forward: destination ties stay pending, then drain.
   run directed_seek = init.then(process(8)).then(seek(3)).then(process(1))
     .then(seek(0)).then(process(8)).then(seek(14)).then(process(2))

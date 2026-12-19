@@ -197,6 +197,27 @@ def main():
                 ok(f"quint-directed-{spec}-{d}", log)
                 traces.append((spec, artifact))
 
+    # This unrestricted model control intentionally stays outside native replay.
+    artifact = work / "review_random_domain.itf.json"
+    rc, _, log = run("quint-review-random-domain",
+                     mx + ["quint", "test", f"{PKG}/spec/transport.qnt", "--main", "transport",
+                           "--match", "^review_random_domain$", "--backend", "rust",
+                           f"--out-itf={artifact}"], 600)
+    try:
+        row = json.loads(artifact.read_text())["states"][-1]
+        integer = lambda key: int(row[key]["#bigint"])
+        integers = lambda key: [int(x["#bigint"]) for x in row[key]]
+        valid = (rc == 0 and integer("m100") == 5000 and integer("pass") == 1
+                 and row["pending"] and integers("releases") == [60]
+                 and integers("release_offs") == [25] and integers("dispatched") == [1]
+                 and integers("offsets") == [25])
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        valid = False
+    if valid:
+        ok("quint-review-random-domain", log)
+    else:
+        fail("quint-review-random-domain", "unexpected final model state", log)
+
     # ITF replay against production Odin plus tamper rejection.
     replay(work, traces)
 
@@ -250,6 +271,17 @@ def replay(work, traces):
             fail("mutant-replay", f"mutant did not diverge on directed_ties (exit {rc})", log)
     else:
         fail("mutant-replay", "no mutant replay binary was built")
+    fraction = work / "directed-transport-directed_fraction.itf.json"
+    if fraction.is_file():
+        data = json.loads(fraction.read_text())
+        idx = next((i for i, state in enumerate(data["states"]) if i and state.get("pending")), None)
+        if idx is None:
+            fail("itf-tamper-pending", "no deferred wrap in directed fraction")
+        else:
+            data["states"][idx]["pending"] = False
+            expect_mismatch(exe, work, fraction, data, "pending", idx, "pending")
+    else:
+        fail("itf-tamper-pending", "directed fraction trace missing")
     covered = {}
     covered_input = {}
     for spec, path in traces:
