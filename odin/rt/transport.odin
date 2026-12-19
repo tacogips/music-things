@@ -404,7 +404,7 @@ transport_apply_command :: proc(t: ^Transport($E), cmd: Transport_Command, sink:
         t.loop_region = region
         t.pending_wrap = false
     case .Set_Speed:
-        if speed_is_valid(t.tempo.sample_rate, cmd.speed) {
+        if speed_is_valid(t.tempo.sample_rate, cmd.speed) && cmd.speed != t.speed {
             reanchor_here(t)
             t.speed = cmd.speed
         }
@@ -418,8 +418,11 @@ transport_apply_command :: proc(t: ^Transport($E), cmd: Transport_Command, sink:
             t.trainer = cmd.trainer
             t.trainer_enabled = true
             t.loop_pass = 0
-            reanchor_here(t)
-            t.speed = speed_trainer_ratio_for_pass(cmd.trainer, 0)
+            ratio := speed_trainer_ratio_for_pass(cmd.trainer, 0)
+            if ratio != t.speed {
+                reanchor_here(t)
+                t.speed = ratio
+            }
         }
     case .Set_Seek_Policy:
         t.policy = cmd.policy

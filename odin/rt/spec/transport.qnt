@@ -1,9 +1,3 @@
-// Handwritten model of the musical transport at exact fixture values
-// (48 kHz, 480 PPQN, 120 BPM: 50 speed-1 frames per tick; trainer speeds
-// 50/100 bps and manual speeds 50/100/200 bps, so every deadline is an
-// exact integer frame count -- the per-frame fold below and the production
-// run-anchor deadline arithmetic agree on these fixtures).
-//
 // `m100` is the musical position in speed-1 frames x 100.  Commands are
 // either applied directly (cmd_*) or queued into a bounded model queue
 // (queue_cmd/drain) mirroring the production Transport_Command ring.
@@ -119,7 +113,7 @@ module transport {
 
   pure def dispatch_due(st: TState, off: int): TState =
     range(0, length(EVENTS)).foldl(st, (acc, i) =>
-      if (i == acc.cursor and ev_m100(i) <= acc.m100) {
+      if (i == acc.cursor and 2 * (ev_m100(i) - acc.m100) < acc.bps) {
         ...acc,
         cursor: acc.cursor + 1,
         notes: apply_note(acc.notes, EVENTS.nth(i)._4, EVENTS.nth(i)._5, EVENTS.nth(i)._6),
@@ -129,18 +123,16 @@ module transport {
       } else acc)
 
   pure def frame_step(st: TState, f: int, frames: int, ls: int, le: int, loop_on: bool, pol: int, trainer: bool): TState = {
-    val st1 = dispatch_due(st, f)
-    val advanced = st1.m100 + st1.bps
-    if (loop_on and st1.m100 < le * 5000 and advanced >= le * 5000) {
-      if (f + 1 == frames) {
-        { ...st1, m100: le * 5000, pending: true }
-      } else {
-        val wrapped = do_wrap(st1, f + 1, ls, le, pol, trainer)
-        dispatch_due({ ...wrapped, m100: wrapped.m100 }, f + 1)
-      }
-    } else {
-      { ...st1, m100: advanced }
-    }
+    val target = le * 5000
+    val applies = loop_on and (st.pending or st.m100 < target)
+    // Tick spacing 5000 exceeds the largest step (400). All earlier
+    // events have fired before a wrap, even at the fastest speed.
+    val now = applies and (st.pending or 2 * (target - st.m100) < st.bps)
+    val base = if (now) do_wrap(st, f, ls, le, pol, trainer) else st
+    val fired = dispatch_due(base, f)
+    val advanced = fired.m100 + fired.bps
+    { ...fired, m100: advanced,
+      pending: applies and 2 * (target - advanced) < fired.bps }
   }
 
   pure def run_block(m0: int, cur0: int, notes0: List[int], bps0: int, pass0: int,
@@ -150,8 +142,7 @@ module transport {
       m100: m0, cursor: cur0, notes: notes0, bps: bps0, pass: pass0, pending: pend0,
       disp: List(), offs: List(), rels: List(), rel_offs: List(), tie: tie0, faulted: false,
     }
-    val after_pending = if (frames > 0 and pend0 and loop_on) dispatch_due(do_wrap(init, 0, ls, le, pol, trainer), 0) else init
-    range(0, frames).foldl(after_pending, (st, f) => frame_step(st, f, frames, ls, le, loop_on, pol, trainer))
+    range(0, frames).foldl(init, (st, f) => frame_step(st, f, frames, ls, le, loop_on, pol, trainer))
   }
 
   action init = all {
@@ -381,7 +372,7 @@ module transport {
 
   action set_speed(bps: int): bool = all {
     steps < MAX_STEPS,
-    bps == 50 or bps == 100 or bps == 200,
+    bps == 50 or bps == 100 or bps == 200 or bps == 400,
     speed_bps' = bps,
     speed_in' = bps,
     dispatched' = List(),
@@ -677,8 +668,8 @@ module transport {
     0.to(length(notes) - 1).forall(j => if (i < j) notes.nth(i) < notes.nth(j) else true))
   val cursor_ok = cursor >= 0 and cursor <= length(EVENTS)
   val queue_ok = length(queue) <= QUEUE_CAP
-  val pending_ok = not(pending) or (loop_on and m100 == loop_end * 5000)
-  val loop_range_ok = not(loop_on) or m100 <= loop_end * 5000 or prev_m100 >= loop_end * 5000 or op == "seek" or op == "set_loop" or op == "cmd_stop" or op == "drain"
+  val pending_ok = not(pending) or (loop_on and -400 <= 2 * (loop_end * 5000 - m100) and 2 * (loop_end * 5000 - m100) < 400)
+  val loop_range_ok = pending or not(loop_on) or m100 <= loop_end * 5000 or prev_m100 >= loop_end * 5000 or op == "seek" or op == "set_loop" or op == "cmd_stop" or op == "drain"
   val offsets_ok =
     if (op == "process") length(offsets) == length(dispatched) and
       0.to(length(offsets) - 1).forall(i => offsets.nth(i) >= 0 and offsets.nth(i) < imax(frames_in, 1)) and
@@ -714,4 +705,25 @@ module transport {
   run directed_queue = init.then(queue_cmd(0)).then(queue_cmd(1)).then(drain).then(process(10))
     .then(queue_cmd(2)).then(drain).then(queue_cmd(0)).then(queue_cmd(0)).then(queue_cmd(0))
     .then(queue_cmd(0)).then(queue_cmd(0)).then(drain).then(process(200))
+  run directed_fraction = init.then(set_loop(0, 1, true)).then(cmd_play)
+    .then(set_speed(50)).then(process(3)).then(set_speed(200)).then(process(24))
+    .then(process(0)).then(process(1))
+  run directed_over = init.then(set_loop(0, 1, true)).then(cmd_play)
+    .then(set_speed(50)).then(process(1)).then(set_speed(200)).then(process(25))
+    .then(set_speed(50)).then(cmd_pause).then(process(1)).then(cmd_play)
+    .then(process(0)).then(process(1))
+  run directed_past = init.then(cmd_play).then(seek(3)).then(set_loop(0, 1, true))
+    .then(process(1)).then(seek(1)).then(process(1))
+  run directed_phase_ties = init.then(cmd_play).then(set_speed(400))
+    .then(process(5)).then(process(0)).then(set_speed(400))
+    .then(process(33)).then(process(0)).then(process(1))
+  action replay_step = any {
+    cmd_play, cmd_pause, cmd_stop, seek_any,
+    all { m100 == 0, set_loop_any },
+    all { m100 % 200 == 0, set_speed_any },
+    all { m100 % 200 == 0, set_trainer_any },
+    set_policy_any, queue_any, drain, process_any,
+  }
+  run review_random_domain = init.then(set_loop(0, 1, true)).then(cmd_play)
+    .then(process(1)).then(set_speed(200)).then(process(50))
 }

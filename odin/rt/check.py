@@ -126,6 +126,11 @@ def main():
             m = re.search(r"Finished (\d+) tests?", text)
             if not m or int(m.group(1)) == 0 or "failed" in text.lower().split("finished")[-1]:
                 fail(name, "zero tests or failures reported", f"{OUT}/{name}.log")
+    for fixture in ("audit", "passprobe", "tieprobe"):
+        for opt in ("none", "speed"):
+            name = f"boundary-{fixture}-{opt}"
+            step(name, mx + ["odin", "run", f"tests/rt_boundary/{fixture}",
+                             f"-out:{OUT}/{name}", f"-o:{opt}", ATTR], 900)
     check_timing(mx)
     step("odin-check",mx + ["odin", "check", PKG, "-no-entry-point", ATTR], 300)
 
@@ -160,6 +165,7 @@ def main():
             rc, text, log = run(f"quint-witness-{spec}-{w}",
                                 mx + ["quint", "run", path, "--main", main_mod,
                                       "--invariant", w, "--backend", "rust",
+                                      *(["--step", "replay_step"] if spec == "transport" else []),
                                       "--max-samples", "500", "--max-steps", "32",
                                       "--seed", "42", f"--out-itf={artifact}"], 600)
             if rc != 1 or "[violation]" not in text or w not in text or not artifact.is_file():
@@ -220,6 +226,7 @@ def replay(work, traces):
             name = f"itf-gen-{spec}-{seed}"
             if step(name, ["mise", "exec", "--", "quint", "run", f"{PKG}/spec/{spec}.qnt",
                           "--main", main_mod, "--invariant", inv, "--backend", "rust",
+                          *(["--step", "replay_step"] if spec == "transport" else []),
                           "--max-samples", "30", "--max-steps", "24", "--seed", str(seed),
                           "--n-traces=12", "--verbosity=1", f"--out-itf={work / pattern}"]) is None:
                 continue
@@ -375,7 +382,7 @@ def core_bridge():
     step("core-check-quint", [RAVEN, "ir", "check-quint", p, qnt], 600)
     step("core-quint-check", [RAVEN, "quint", "check", qnt], 600)
     checked = f"{OUT}/CoreChecked.lean"
-    parts = [lean, "tests/rt_schedule/Bounds.lean", f"{PKG}/proofs/CoreBridge.lean"]
+    parts = [lean, "tests/rt_schedule/Bounds.lean", f"{PKG}/proofs/CoreBridge.lean", f"{PKG}/proofs/Boundaries.lean"]
     write_concat(checked, parts)
     step("core-bridge-prove", [RAVEN, "lean", "prove", checked], 900)
     mutant_stage(parts[1:])

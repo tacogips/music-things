@@ -285,3 +285,22 @@ scheduler_hot_path_does_not_allocate :: proc(t: ^testing.T) {
     testing.expect_value(t, alloc_total_calls(&counter), u64(0))
     testing.expect_value(t, counter.bytes, u64(0))
 }
+
+@(test)
+scheduler_zero_blocks_defer_ordered_ties :: proc(t: ^testing.T) {
+    f: Sched_Fixture
+    input := [?]Timed_Event(u32){ev(3, 1, 30), ev(3, 0, 10), ev(3, 0, 20)}
+    testing.expect_value(t, scheduler_init(&f.sched, f.storage[:], f.scratch[:], input[:]), Sched_Error.None)
+    sink := make_sched_sink(&f.rec)
+    testing.expect_value(t, scheduler_process_block(&f.sched, 3, &sink), Block_Status.Ok)
+    expect_log(t, &f.rec, []Want{{.Render, 0, 3}})
+    rec_reset(&f.rec)
+    testing.expect_value(t, scheduler_process_block(&f.sched, 0, nil), Block_Status.Ok)
+    testing.expect_value(t, scheduler_process_block(&f.sched, 0, &sink), Block_Status.Ok)
+    testing.expect_value(t, scheduler_playhead(&f.sched), u64(3))
+    testing.expect_value(t, scheduler_remaining_events(&f.sched), 3)
+    expect_log(t, &f.rec, []Want{})
+    testing.expect_value(t, scheduler_process_block(&f.sched, 1, &sink), Block_Status.Ok)
+    expect_log(t, &f.rec, []Want{{.Event, 0, 10}, {.Event, 0, 20}, {.Event, 0, 30}, {.Render, 0, 1}})
+    testing.expect_value(t, scheduler_remaining_events(&f.sched), 0)
+}
