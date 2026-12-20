@@ -181,3 +181,15 @@ Run `mise run --jobs 1 test:analyzer` for the analyzer proof, bounded model
 check, seeded production replays, Rust oracle comparison and consumer checks.
 Command logs are recorded under `.raven/analyzer-gate`; the five-transition
 TLC check covers the compact ring-position model.
+
+### Utility effects verification
+
+Run `mise run test:fx` to check the public effects and consumer in checked and
+optimized builds, compare all eight effects with the archived Rust reference,
+audit the parameter-write Lean proof, and run the bounded Quint model and replay
+controls. Command logs and exit statuses are in `.raven/fx-gate`; replay logs
+are in `.raven/fx-replay-check-runs`. The Lean proof models integer parameter
+writes and assumes descriptor validity and floating-point substitution. The
+Quint model covers bounded control transitions, not audio processing. Audio
+comparisons allow a small floating-point tolerance; they do not assert bitwise
+identity with Rust.
