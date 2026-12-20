@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -202,3 +202,9 @@ description = "Check the prepared stereo equalizer"
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
 run = ".raven/raven builds run -- python -B odin/fx/eq/gate.py"
+
+[tasks."test:delay-fx"]
+description = "Check prepared stereo delay against its model, proof and Rust oracle"
+depends = ["build:port-raven"]
+tools = { rust = "1.83.0" }
+run = ".raven/raven builds run -- python -B odin/fx/delay/gate.py"

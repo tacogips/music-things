@@ -206,3 +206,7 @@ Raven removes successful managed scratch by default, retains failed scratch, and
 honors a caller-supplied `RAVEN_KEEP_TEST_SCRATCH` setting. Seeded model runs use
 17 and 41. The Lean proof covers slot indexing; audio and replay checks provide
 separate evidence for runtime behavior.
+
+Run `mise run --jobs 1 test:delay-fx` for the delay package tests, consumer,
+Rust comparison, Lean proof and Quint model and replay checks. Command logs
+and exit statuses are retained under `.raven` in a delay evidence directory.
