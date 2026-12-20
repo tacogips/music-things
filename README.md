@@ -174,3 +174,10 @@ Initialize the Raven submodule and fetch the pinned Git fixture history before r
 The Odin DSP package provides audio primitives including an in-place complex FFT and windowed magnitude and octave-band analysis. Prepare FFT plans outside the audio thread and supply processing buffers. Run `mise run test:dsp` for the DSP checks.
 
 SMB is a separate pitch-shifting port with its own interleaved transform convention and license. Run `mise run test:smb` for its checks.
+
+### Analyzer verification
+
+Run `mise run --jobs 1 test:analyzer` for the analyzer proof, bounded model
+check, seeded production replays, Rust oracle comparison and consumer checks.
+Command logs are recorded under `.raven/analyzer-gate`; the five-transition
+TLC check covers the compact ring-position model.

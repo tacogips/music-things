@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -185,3 +185,8 @@ tools = { rust = "1.83.0" }
 description = "Check shared DSP primitives"
 depends = ["build:port-raven"]
 run = ".raven/raven builds run -- python -B odin/dsp/check.py"
+
+[tasks."test:analyzer"]
+description = "Check analyzer proofs, model and native consumers"
+depends = ["build:port-raven"]
+run = ".raven/raven builds run -- python -B odin/fx/analyzer/gate.py"
