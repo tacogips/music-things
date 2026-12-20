@@ -201,4 +201,4 @@ run = ".raven/raven builds run -- python -B odin/fx/check.py"
 description = "Check the prepared stereo equalizer"
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
-run = "RAVEN_KEEP_TEST_SCRATCH=1 .raven/raven builds run -- python -B odin/fx/eq/gate.py"
+run = ".raven/raven builds run -- python -B odin/fx/eq/gate.py"

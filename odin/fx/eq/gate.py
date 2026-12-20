@@ -1,17 +1,25 @@
-"""Mandatory, foreground EQ verification. Logs and artifacts live in Raven's run."""
+"""Mandatory, foreground EQ verification with durable command logs."""
 import json
 import os
 import re
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 os.chdir(Path(__file__).resolve().parents[3])
 work = Path(os.environ['RAVEN_RUN_DIR'])
+home_output = subprocess.check_output(['.raven/raven', 'home'], text=True).strip()
+if not home_output:
+    raise RuntimeError('Raven home is empty')
+home = Path(home_output).resolve(strict=True)
+if not home.is_dir() or home != Path('.raven').resolve(strict=True) or work.resolve(strict=True).parent != home:
+    raise RuntimeError('Raven home does not match the managed run parent')
+evidence = Path(tempfile.mkdtemp(prefix='eq-evidence.', dir=home))
 failures = []
 
 def run(name, args, expected=0, diagnostic=None):
-    log = work / (name + '.log')
+    log = evidence / (name + '.log')
     with log.open('w') as stream:
         print('$', *args, file=stream, flush=True)
         try:
@@ -22,7 +30,7 @@ def run(name, args, expected=0, diagnostic=None):
             code = 127
         print('\nexit:', code, file=stream)
     text = log.read_text()
-    print(f'{name}: exit {code}, .raven/{work.name}/{log.name}', flush=True)
+    print(f'{name}: exit {code}, .raven/{evidence.name}/{log.name}', flush=True)
     if code != expected or (diagnostic and diagnostic not in text):
         failures.append(name)
     return code
@@ -79,7 +87,7 @@ for mode, flags in [('checked', []), ('speed', ['-o:speed'])]:
     env_mode = mode
     run('audio-' + mode, [sys.executable, 'odin/fx/eq/compare/run.py', mode])
 run('audio-mutation', [sys.executable, 'odin/fx/eq/compare/run.py', 'checked', 'mutate'], 1, 'audio mismatch: command')
-mutation_log = (work / 'audio-mutation.log').read_text()
+mutation_log = (evidence / 'audio-mutation.log').read_text()
 injected = re.search(r'audio mutation: (command \d+, frame \d+, channel \d+)', mutation_log)
 if not injected or 'audio mismatch: ' + injected.group(1) not in mutation_log:
     failures.append('audio-mutation-location')

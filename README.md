@@ -201,6 +201,8 @@ serialized between blocks; bypass passes samples through and freezes history.
 
 Run `mise run --jobs 1 test:eq` for the EQ proof, model, production replay,
 consumer checks and Rust audio comparison. The gate reports each command's exit
-status and log path in its managed `.raven` run directory; seeded model runs use
+status and durable log path under a fresh `.raven/eq-evidence.*` directory.
+Raven removes successful managed scratch by default, retains failed scratch, and
+honors a caller-supplied `RAVEN_KEEP_TEST_SCRATCH` setting. Seeded model runs use
 17 and 41. The Lean proof covers slot indexing; audio and replay checks provide
 separate evidence for runtime behavior.
