@@ -7,6 +7,13 @@ import formal_check
 
 
 class InterruptTest(unittest.TestCase):
+    def test_tlc_endpoint_uses_ephemeral_local_port(self):
+        with patch.object(formal_check.socket, 'socket') as factory:
+            listener = factory.return_value.__enter__.return_value
+            listener.getsockname.return_value = ('127.0.0.1', 43127)
+            self.assertEqual(formal_check.tlc_endpoint(), 'localhost:43127')
+            listener.bind.assert_called_once_with(('127.0.0.1', 0))
+
     def test_startup_and_repeated_cancellation(self):
         for sig in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(signal=sig):
