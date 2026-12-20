@@ -2,6 +2,8 @@
 
 ## Odin migration
 
+[Migration status and handover](docs/handover.md)
+
 The [design contract](odin/rt/design.md) covers the first application
 package. The [real-time engine](.riela/workflows/rt-engine-loop) has passed
 review for clock, transport, ring and scheduler. The [streaming pitch tracker](odin/pitch/design.md) has passed
