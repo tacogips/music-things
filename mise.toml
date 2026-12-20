@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -196,3 +196,9 @@ description = "Check utility effects against proofs, models and the Rust referen
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
 run = ".raven/raven builds run -- python -B odin/fx/check.py"
+
+[tasks."test:eq"]
+description = "Check the prepared stereo equalizer"
+depends = ["build:port-raven"]
+tools = { rust = "1.83.0" }
+run = "RAVEN_KEEP_TEST_SCRATCH=1 .raven/raven builds run -- python -B odin/fx/eq/gate.py"

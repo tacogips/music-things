@@ -193,3 +193,14 @@ writes and assumes descriptor validity and floating-point substitution. The
 Quint model covers bounded control transitions, not audio processing. Audio
 comparisons allow a small floating-point tolerance; they do not assert bitwise
 identity with Rust.
+
+The `odin/fx/eq` package provides caller-owned stereo equalizers. Prepare a
+processor with a supported kind and sample rate from 8,000 through 96,000 Hz,
+then set controls and process disjoint left and right buffers. Calls must be
+serialized between blocks; bypass passes samples through and freezes history.
+
+Run `mise run --jobs 1 test:eq` for the EQ proof, model, production replay,
+consumer checks and Rust audio comparison. The gate reports each command's exit
+status and log path in its managed `.raven` run directory; seeded model runs use
+17 and 41. The Lean proof covers slot indexing; audio and replay checks provide
+separate evidence for runtime behavior.
