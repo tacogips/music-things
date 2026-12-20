@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -174,3 +174,8 @@ run = "odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN
 description = "Check pitch estimates, streaming replay and failure controls against pinned DYWA fixtures"
 depends = ["build:port-raven", "port:reference"]
 run = "python -B odin/pitch/check.py"
+
+[tasks."test:smb"]
+depends = ["build:port-raven"]
+description = "Prove and check the SMB package and native oracle"
+run = ".raven/raven builds run -- python -B scripts/test_smb.py"

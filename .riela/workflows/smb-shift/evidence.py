@@ -1,10 +1,12 @@
 import os, stat, hashlib
 
-def snapshot(root, paths):
+def snapshot(root, paths, excluded=()):
     """Include uncommitted work and file replacements, even with identical bytes."""
     result = {}
 
     def visit(path):
+        if str(path.relative_to(root)) in excluded:
+            return
         before = path.lstat()
         if stat.S_ISDIR(before.st_mode):
             for child in path.iterdir():

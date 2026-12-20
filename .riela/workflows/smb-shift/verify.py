@@ -29,9 +29,17 @@ def contract():
 
 def run(log, command, required=None, **extra):
     print('$', *command, file=log, flush=True)
-    result = subprocess.run(['mise', 'exec', '--', *command], text=True,
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            env={**os.environ, **extra, 'MISE_JOBS':'1'}, timeout=5400)
+    try:
+        result = subprocess.run(['mise', 'exec', '--', *command], text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env={**os.environ, **extra, 'MISE_JOBS':'1'}, timeout=5400)
+    except subprocess.TimeoutExpired as error:
+        output = error.output or ''
+        if isinstance(output, bytes):
+            output = output.decode('utf-8', errors='replace')
+        print(output, file=log)
+        print('exit timeout', file=log, flush=True)
+        raise
     print(result.stdout, file=log)
     print('exit', result.returncode, file=log, flush=True)
     if re.search(r'(?i)failed assertion|command buffer error|metal validation error', result.stdout):
@@ -40,23 +48,46 @@ def run(log, command, required=None, **extra):
         raise ValueError(f'failed command or missing evidence: {command}, {required}')
 
 
-def verify(base, log, prove):
+ROUTINE_INPUTS = INPUTS + ('lean-odin', 'quint-odin', 'tests/test_smb_routing.py',
+                           'impl-plans/music-smb-live/design.md')
+
+def routine_snapshot():
+    return snapshot(ROOT, ROUTINE_INPUTS, excluded=('cli/raven-boot', 'odin/pitch/pitch.odin'))
+
+def full_snapshot():
+    return snapshot(ROOT, INPUTS)
+
+
+def verify(base, log, prove, proof_already_checked=False, routine=False, expected_snapshot=None):
     stamp = base / 'smb-shift-contract.json'
     if prove:
         stamp.unlink(missing_ok=True)
-    before = snapshot(ROOT, INPUTS)
+    take_snapshot = routine_snapshot if routine else full_snapshot
+    before = take_snapshot()
+    if expected_snapshot is not None:
+        unchanged(expected_snapshot, before)
     inputs = contract()
-    if not prove and (stamp.is_symlink() or json.loads(stamp.read_text()) != inputs):
+    if not prove and (stamp.is_symlink() or
+                      json.loads(stamp.read_text()) != inputs):
         raise ValueError('contract changed since proof gate, repeat design and review')
     out = Path(tempfile.mkdtemp(dir=base, prefix='smb-shift.'))
     print('Evidence', out, file=log, flush=True)
     raven = '.raven/raven'
     source = PKG + '/' + DESIGN[1]
-    run(log, [raven, 'lean', 'prove', source],
-        r'^axiom audit ok: ' + re.escape(source) + r' .*\b[1-9]\d* theorems?\b')
-    run(log, [raven, 'quint', 'check', PKG+'/stream.qnt'])
+    if not proof_already_checked:
+        proof_command = [raven, 'lean', 'prove', source]
+        if routine:
+            work = base / 'proof-work'
+            work.mkdir()
+            for name in ('odin', 'lean-odin'):
+                (work / name).symlink_to(ROOT / name, target_is_directory=True)
+            proof_command = ['sh', '-e', '-c', 'cd "$1"; shift; exec "$@"', 'sh', str(work), str(ROOT / raven), 'lean', 'prove', source]
+        run(log, proof_command,
+            r'^axiom audit ok: ' + re.escape(source) + r' .*\b[1-9]\d* theorems?\b',
+            **({'RAVEN_BUILD_ROOT': str(base)} if routine else {}))
+        run(log, [raven, 'quint', 'check', PKG+'/stream.qnt'])
     if prove:
-        unchanged(before, snapshot(ROOT, INPUTS))
+        unchanged(before, take_snapshot())
         tmp = out / 'contract.json'
         tmp.write_text(json.dumps(inputs))
         tmp.replace(stamp)
@@ -82,14 +113,26 @@ def verify(base, log, prove):
         except ValueError as error:
             print("FAIL", error, file=log)
             raise
-    run(log, [raven, 'quint', 'test', PKG+'/stream.qnt', 'safe', '100', '60', '12345'],
-        r'^Replayed 100 traces$', RAVEN_RUNNER=PKG+'/replay')
+    if routine:
+        traces = out / 'traces'
+        traces.mkdir()
+        run(log, ['quint', 'run', PKG+'/stream.qnt', '--backend', 'rust', '--invariant', 'safe',
+                  '--max-samples', '100', '--n-traces', '100', '--max-steps', '60', '--seed', '12345',
+                  '--out-itf', str(traces / '{seq}.itf.json'), '--verbosity', '1'])
+        files = sorted(traces.glob('*.itf.json'))
+        if len(files) != 100 or any(p.is_symlink() or not p.is_file() for p in files):
+            raise ValueError('incomplete trace set')
+        runner = out / 'replay-bin'
+        run(log, ['odin', 'build', PKG+'/replay', '-out:'+str(runner)])
+        run(log, [str(runner), *(str(p) for p in files)], r'^Replayed 100 traces$')
+    else:
+        run(log, [raven, 'quint', 'test', PKG+'/stream.qnt', 'safe', '100', '60', '12345'],
+            r'^Replayed 100 traces$', RAVEN_RUNNER=PKG+'/replay')
     controls = out / 'controls'
     controls.mkdir()
     run(log, ['python', '-B', PKG+'/controls.py', str(controls)], r'^SMB_CONTROLS_OK$')
-    run(log, ['python', '-B', str(HERE/'test_oracle.py')])
-    unchanged(before, snapshot(ROOT, INPUTS))
-
+    run(log, ['python', '-B', str(HERE/'test_oracle.py')], **({'SMB_ROUTINE': '1'} if routine else {}))
+    unchanged(expected_snapshot if expected_snapshot is not None else before, take_snapshot())
 
 def main(prove):
     os.chdir(ROOT)

@@ -164,3 +164,7 @@ runtime. Rebuild after moving the checkout. The proof covers the Lean function.
 The host, compiler, FFI and memory management remain trusted.
 
 Use `raven quint` and `raven lean` as aliases, or `raven verify` to run both.
+
+### SMB verification
+
+Initialize the Raven submodule and fetch the pinned Git fixture history before running the checks. Run `mise run test:smb` to prove the SMB contract and run its implementation, controls, and native oracle checks. The command prints its evidence log under Raven home. It also runs as part of `mise run test`.

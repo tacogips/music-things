@@ -3,6 +3,9 @@ import struct
 import subprocess
 import sys
 import unittest
+import tempfile
+import os
+from contextlib import contextmanager
 from pathlib import Path
 
 import oracle
@@ -10,10 +13,18 @@ import oracle
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from raven_workflow import scratch_run
 
+@contextmanager
+def oracle_scratch():
+    if os.environ.get("SMB_ROUTINE"):
+        yield tempfile.mkdtemp(prefix="smb-oracle.")
+    else:
+        with scratch_run() as name:
+            yield name
+
 
 class Reference(unittest.TestCase):
     def test_all_outputs(self):
-        with scratch_run() as name:
+        with oracle_scratch() as name:
             d = Path(name)
             oracle.prepare(d)
             self.assertEqual((d / 'input.f32').stat().st_size, oracle.COUNT * 4)
