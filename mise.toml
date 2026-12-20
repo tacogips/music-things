@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -179,3 +179,9 @@ run = "python -B odin/pitch/check.py"
 depends = ["build:port-raven"]
 description = "Prove and check the SMB package and native oracle"
 run = ".raven/raven builds run -- python -B scripts/test_smb.py"
+
+[tasks."test:dsp"]
+tools = { rust = "1.83.0" }
+description = "Check shared DSP primitives"
+depends = ["build:port-raven"]
+run = ".raven/raven builds run -- python -B odin/dsp/check.py"

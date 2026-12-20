@@ -5,6 +5,20 @@ from pathlib import Path
 import signal
 import subprocess
 import tempfile
+import sys
+
+
+class LogTee:
+    def __init__(self, file):
+        self.file = file
+
+    def write(self, text):
+        self.file.write(text)
+        sys.stdout.write(text)
+
+    def flush(self):
+        self.file.flush()
+        sys.stdout.flush()
 
 
 class Terminated(Exception):
@@ -55,12 +69,14 @@ def owned_run(command, log, timeout=None, cwd=None):
 
 
 def verify_delay():
-    base = Path('.raven/music-dsp')
+    base = Path(os.environ['RAVEN_RUN_DIR'])
     base.mkdir(parents=True, exist_ok=True)
+    os.environ["TMPDIR"] = str(base.resolve())
     work = Path(tempfile.mkdtemp(prefix='delay-', dir=base))
     model = 'odin/dsp/Delay.qnt'
     log_path = work / 'formal.log'
-    with log_path.open('w') as log:
+    with log_path.open('w') as log_file:
+        log = LogTee(log_file)
         def run(command, expected=0, diagnostic=None, timeout=None, cwd=None):
             print('+', *map(str, command), file=log, flush=True)
             result = owned_run(command, log, timeout=timeout, cwd=cwd)
@@ -93,3 +109,43 @@ def verify_delay():
             diagnostic='step 1: state mismatch (write)')
         run([str(binary), str(original)])
     print(f'Delay formal verification passed; log: {log_path}', flush=True)
+
+
+def verify_follower():
+    base = Path(os.environ['RAVEN_RUN_DIR'])
+    os.environ['TMPDIR'] = str(base.resolve())
+    work = Path(tempfile.mkdtemp(prefix='follower-', dir=base))
+    model = 'odin/dsp/Follower.qnt'
+    log_path = work / 'formal.log'
+    with log_path.open('w') as log_file:
+        log = LogTee(log_file)
+
+        def run(command, expected=0, diagnostic=None, timeout=None, cwd=None):
+            print('+', *map(str, command), file=log, flush=True)
+            result = owned_run(command, log, timeout=timeout, cwd=cwd)
+            if result.returncode != expected or (diagnostic and diagnostic not in result.stdout):
+                raise RuntimeError(f'Unexpected result for {command}; see {log_path}')
+
+        run(['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/Follower.lean'])
+        run(['.raven/raven', 'quint', 'check', model])
+        traces = []
+        for name in ('rise', 'fall', 'resetTrace'):
+            path = work / (name + '.json')
+            run(['mise', 'exec', '--', 'quint', 'test', model, '--backend=rust',
+                 '--match=^' + name + '$', '--out-itf=' + str(path)])
+            if not path.is_file():
+                raise RuntimeError(f'Missing directed trace {path}; see {log_path}')
+            traces.append(path)
+        run(['quint', 'verify', str(Path(model).resolve()), '--backend=tlc',
+             '--step=boundedStep', '--invariant=safe', '--max-steps=4'],
+            timeout=240, cwd=work.resolve())
+        binary = work / 'follower_replay'
+        run(['odin', 'build', 'odin/dsp/follower_replay', '-out:' + str(binary)])
+        run([str(binary), *map(str, traces)])
+        data = json.loads(traces[0].read_text())
+        data['states'][1]['result'] = 1
+        corrupt = work / 'corrupt.json'
+        corrupt.write_text(json.dumps(data))
+        run([str(binary), str(corrupt)], expected=1,
+            diagnostic='step 1: level or result mismatch (update)')
+    print(f'Follower formal verification passed; log: {log_path}', flush=True)
