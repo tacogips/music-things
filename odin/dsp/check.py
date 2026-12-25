@@ -4,6 +4,9 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 from formal_check import verify_delay, verify_follower, verify_fft, Terminated, owned_run
 from primitives_check import compare_primitives
 from fft_check import compare_fft
@@ -17,10 +20,10 @@ checks = [
     [sys.executable, '-B', 'odin/dsp/test_primitives_compare.py'],
     ['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/Bounds.lean'],
     ['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/FFT.lean'],
-    ['odin', 'test', 'odin/dsp', '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true', '-out:' + str(work / 'test-debug')],
-    ['odin', 'test', 'odin/dsp', '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true', '-o:speed', '-out:' + str(work / 'test-optimized')],
-    ['odin', 'run', 'odin/dsp/oracle_compare', '-out:' + str(work / 'oracle-compare')],
-    ['odin', 'run', 'odin/dsp/consumer', '-out:' + str(work / 'consumer')],
+    *[['odin', 'test', 'odin/dsp', '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true', *flags, '-out:' + str(work / name)]
+      for name, flags in check_modes.select(('test-debug', PLAIN), ('test-optimized', ['-o:speed']))],
+    ['odin', 'run', 'odin/dsp/oracle_compare', '-out:' + str(work / 'oracle-compare'), *PLAIN],
+    ['odin', 'run', 'odin/dsp/consumer', '-out:' + str(work / 'consumer'), *PLAIN],
 ]
 failed = False
 for cmd in checks:

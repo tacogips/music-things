@@ -11,6 +11,7 @@ import traceback
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.riela/workflows/smb-shift'))
 import verify
+import check_modes
 
 
 def check_log(path, identity, terminal):
@@ -58,7 +59,7 @@ def main():
                         raise ValueError('phase failed')
                     verify.unchanged(before, verify.routine_snapshot())
                 transcript.close()
-                print('evidence: 2 modes, 2 fixtures, 100 traces, controls and oracle passed', file=log, flush=True)
+                print(f'evidence: {check_modes.describe()}, 2 fixtures, 100 traces, controls and oracle passed', file=log, flush=True)
                 status = 0
             except Exception:
                 traceback.print_exc(file=log)

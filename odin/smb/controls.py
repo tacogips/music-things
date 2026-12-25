@@ -8,9 +8,10 @@ on the command line, then:
   copy with appended #eval rows and compares the ordered exact tuples
   against a test driver driven by the production helpers and real
   process/flush/snapshot calls;
-* runs the native Odin suite clean (none and speed) with vector
-  comparison in both modes, and the staged bench package at
-  `-vet -o:speed` requiring its three timing lines;
+* runs the native Odin suite clean (none, and speed in the release
+  check) with vector comparison in each mode, and in the release check
+  only, the staged bench package at `-vet -o:speed` requiring its three
+  timing lines;
 * applies one phase/bin mutation (destination <= half becomes < half)
   and one streaming-transition mutation (hop padding h-p becomes
   h-p-1), each requiring a precise intended failure (never a compile
@@ -30,6 +31,9 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PKG_SRC = ROOT / "odin" / "smb"
@@ -372,31 +376,33 @@ def run_all(evidence):
     # Production vectors driver (staged copy only, same package).
     (dest / "vectors_driver_test.odin").write_text(DRIVER_SRC)
 
-    # Clean baseline: both build modes, vector comparison.
-    clean_text = require_suite_pass(evidence, stage, "clean", "none")
-    require_vec_match(lean_rows, clean_text, "clean")
-    clean_speed_text = require_suite_pass(evidence, stage, "clean-speed", "speed")
-    require_vec_match(lean_rows, clean_speed_text, "clean-speed")
+    # Clean baseline: every planned build mode, vector comparison.
+    for mode in check_modes.modes():
+        name = "clean" if mode == "none" else f"clean-{mode}"
+        require_vec_match(lean_rows, require_suite_pass(evidence, stage, name, mode), name)
 
     # Benchmark diagnostics from the staged copy (-vet -o:speed):
     # exactly the three bench lines, no speedup claim.
-    bench_bin = evidence / "bench-speed"
-    rc, text, log = run_cmd(
-        evidence, "bench-build",
-        MX + ["odin", "build", str(stage / "odin" / "smb" / "bench"),
-              "-vet", "-o:speed", f"-out:{bench_bin}"],
-        ROOT)
-    check(rc == 0 and not has_crash(text),
-          f"bench build failed exit={rc} log={log}")
-    rc, text, log = run_cmd(evidence, "bench-speed", [str(bench_bin)], stage)
-    check(rc == 0 and not has_crash(text),
-          f"bench run failed exit={rc} log={log}")
-    bench_lines = re.findall(
-        r"^bench name=(\S+) samples=\d+ iterations=\d+ "
-        r"hops_per_iter=\d+ median_ms=\d+\.\d+ p99_ms=\d+\.\d+ "
-        r"max_ms=\d+\.\d+$", text, re.MULTILINE)
-    check(bench_lines == ["c1_1024_4", "c2_2048_8", "small_256_1"],
-          f"bench lines mismatch: {bench_lines} log={log}")
+    if check_modes.release():
+        bench_bin = evidence / "bench-speed"
+        rc, text, log = run_cmd(
+            evidence, "bench-build",
+            MX + ["odin", "build", str(stage / "odin" / "smb" / "bench"),
+                  "-vet", "-o:speed", f"-out:{bench_bin}"],
+            ROOT)
+        check(rc == 0 and not has_crash(text),
+              f"bench build failed exit={rc} log={log}")
+        rc, text, log = run_cmd(evidence, "bench-speed", [str(bench_bin)], stage)
+        check(rc == 0 and not has_crash(text),
+              f"bench run failed exit={rc} log={log}")
+        bench_lines = re.findall(
+            r"^bench name=(\S+) samples=\d+ iterations=\d+ "
+            r"hops_per_iter=\d+ median_ms=\d+\.\d+ p99_ms=\d+\.\d+ "
+            r"max_ms=\d+\.\d+$", text, re.MULTILINE)
+        check(bench_lines == ["c1_1024_4", "c2_2048_8", "small_256_1"],
+              f"bench lines mismatch: {bench_lines} log={log}")
+    else:
+        print(f"SKIP smb-bench: runs only with {check_modes.VARIABLE}=1", flush=True)
 
     # Replay baseline from the staged copy.
     itf_dir = evidence / "itf"
@@ -418,7 +424,7 @@ def run_all(evidence):
     rc, text, log = run_cmd(
         evidence, "replay-build",
         MX + ["odin", "build", str(stage / "odin" / "smb" / "replay"),
-              f"-out:{replay_bin}"],
+              f"-out:{replay_bin}", *PLAIN],
         ROOT)
     check(rc == 0, f"replay build failed exit={rc} log={log}")
     rc, text, log = run_cmd(evidence, "replay-clean",

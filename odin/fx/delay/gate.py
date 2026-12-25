@@ -7,6 +7,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[3])
 work = Path(os.environ['RAVEN_RUN_DIR']).resolve(strict=True)
@@ -81,14 +84,14 @@ for name in ('dispatch', 'seed-17', 'seed-41'):
             failures.append(name + '-invalid')
 
 binary = work / 'delay-replay'
-if run('replay-build', ['odin', 'build', 'odin/fx/delay/replay', '-out:' + str(binary)]) == 0 and output(binary, 'replay-build'):
+if run('replay-build', ['odin', 'build', 'odin/fx/delay/replay', '-out:' + str(binary), *PLAIN]) == 0 and output(binary, 'replay-build'):
     for name, path in traces:
         run('replay-' + name, [str(binary), str(path)])
         if name == 'dispatch':
             run('semantic-mutation', [sys.executable, '-B', 'odin/fx/delay/replay/mutate.py', str(binary), str(path), str(work / 'mutated.itf.json')])
             output(work / 'mutated.itf.json', 'semantic-mutation')
 
-for mode, flags in [('checked', ['-custom-attribute:raven_checked,raven_wrap']), ('speed', ['-o:speed'])]:
+for mode, flags in check_modes.select(('checked', [*PLAIN, '-custom-attribute:raven_checked,raven_wrap']), ('speed', ['-o:speed'])):
     for package in ('odin/fx/delay', 'odin/fx/delay/consumer'):
         name = mode + '-' + package.replace('/', '-')
         binary = work / name

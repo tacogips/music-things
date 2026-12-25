@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 root = Path(__file__).resolve().parents[3]
 os.chdir(root)
@@ -40,9 +43,12 @@ simulations = {}
 for seed in ('42', '8675309'):
     simulations[seed] = run('simulation-' + seed, ['mise', 'exec', '--', 'quint', 'run', 'odin/fx/analyzer/machine.qnt', '--backend', 'rust', '--step', 'advance', '--invariant', 'invariant', '--seed', seed, '--max-steps', '40', '--out-itf', str(out / ('seed-' + seed + '.itf.json'))])
 replay_ready = False
-for name, source, flags in [('replay', 'odin/fx/analyzer/replay', []), ('consumer-debug', 'odin/fx/analyzer/consumer', []), ('consumer-speed', 'odin/fx/analyzer/consumer', ['-o:speed'])]:
+BUILDS = [('replay', 'odin/fx/analyzer/replay', PLAIN),
+          *[('consumer-' + label, 'odin/fx/analyzer/consumer', flags)
+            for label, flags in check_modes.select(('debug', PLAIN), ('speed', ['-o:speed']))]]
+for name, source, flags in BUILDS:
     binary = str(work / name)
-    if run(name + '-build', ['odin', 'build', source, '-out:' + binary] + flags) == 0:
+    if run(name + '-build', ['odin', 'build', source, '-out:' + binary, *flags]) == 0:
         if name == 'replay':
             replay_ready = True
         else:

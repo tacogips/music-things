@@ -16,6 +16,9 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 ROOT = os.getcwd()
 PKG = "odin/rt"
@@ -81,11 +84,14 @@ def complete_timing(text):
 
 
 def check_timing(mx):
-    text = step("odin-bench-speed", mx + ["odin", "test", PKG, f"-out:{OUT}/tests-speed",
-                ATTR, BAD_MEMORY, "-o:speed", "-define:ODIN_TEST_LOG_LEVEL=info",
-                "-define:ODIN_TEST_NAMES=rt.transport_timing_report"], 900, r"Finished 1 test in .*successful")
-    if text is not None and not complete_timing(text):
-        fail("odin-bench-speed", "expected each scenario and block size once", f"{OUT}/odin-bench-speed.log")
+    if check_modes.release():
+        text = step("odin-bench-speed", mx + ["odin", "test", PKG, f"-out:{OUT}/tests-speed",
+                    ATTR, BAD_MEMORY, "-o:speed", "-define:ODIN_TEST_LOG_LEVEL=info",
+                    "-define:ODIN_TEST_NAMES=rt.transport_timing_report"], 900, r"Finished 1 test in .*successful")
+        if text is not None and not complete_timing(text):
+            fail("odin-bench-speed", "expected each scenario and block size once", f"{OUT}/odin-bench-speed.log")
+    else:
+        print(f"SKIP odin-bench-speed: runs only with {check_modes.VARIABLE}=1", flush=True)
 
 
 def main():
@@ -120,7 +126,7 @@ def main():
         target = f"{PKG}/{pkg}".rstrip("/")
         name = "odin-test-" + (pkg or "rt")
         text = step(name, mx + ["odin", "test", target,
-                    f"-out:{OUT}/{out}", ATTR, BAD_MEMORY], 900,
+                    f"-out:{OUT}/{out}", ATTR, BAD_MEMORY, *PLAIN], 900,
                     r"Finished \d+ tests?.*successful")
         if text:
             m = re.search(r"Finished (\d+) tests?", text)
@@ -212,7 +218,7 @@ def replay(work, traces):
     """Replay real reachability witnesses and random traces, then corrupt their outputs."""
     exe = str(work / "replay")
     if step("replay-build", ["mise", "exec", "--", "odin", "build", f"{PKG}/replay",
-                             f"-out:{exe}", ATTR], 600) is None:
+                             f"-out:{exe}", ATTR, *PLAIN], 600) is None:
         return
     for spec, main_mod, inv in QUINT:
         for seed in SEEDS:
@@ -430,7 +436,7 @@ def mutant_stage(proof_parts):
         ok("mutant-lean-prove", log)
     exe = f"{OUT}/mutant/replay"
     if step("mutant-replay-build", ["mise", "exec", "--", "odin", "build",
-                                    f"{OUT}/mutant/odin/rt/replay", f"-out:{exe}", ATTR], 600) is None:
+                                    f"{OUT}/mutant/odin/rt/replay", f"-out:{exe}", ATTR, *PLAIN], 600) is None:
         return
     mutant_exe[0] = exe
     # Quint leg: re-extract the mutated core to Quint, stage the scheduler

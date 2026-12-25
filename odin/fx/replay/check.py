@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+from odin_flags import PLAIN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 os.chdir(ROOT)
@@ -74,7 +76,7 @@ def main():
     adapter = ROOT / 'odin/fx/replay/itf.py'
 
     def build(label):
-        require(label, ['mise', 'exec', '--', 'odin', 'build', driver, '-out:' + str(binary)])
+        require(label, ['mise', 'exec', '--', 'odin', 'build', driver, '-out:' + str(binary), *PLAIN])
 
     def replay(label, trace):
         return run(label, [sys.executable, adapter, trace, work / (label + '.json'), binary])

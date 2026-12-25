@@ -1,6 +1,11 @@
 """Strict stream comparison helpers for the fd3d57a analyzer archive oracle."""
 import math
+import sys
+from pathlib import Path
 from itertools import zip_longest
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 REVISION = 'fd3d57a20411a9884e01310d8dfc867d1c63ee2f'
 RATES = (44100, 48000)
@@ -97,7 +102,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     host = build_host()
     binaries = []
-    for name, flags in [('debug', []), ('speed', ['-o:speed'])]:
+    modes = check_modes.select(('debug', PLAIN), ('speed', ['-o:speed']))
+    for name, flags in modes:
         binary = out / name
         subprocess.run(['odin', 'build', 'odin/fx/analyzer/compare', '-out:' + str(binary), *flags], check=True)
         binaries.append(binary)
@@ -116,7 +122,7 @@ def main():
         pass
     else:
         raise AssertionError('negative control passed')
-    print(f'compared {len(rows)} calls in both builds; negative control rejected')
+    print(f'compared {len(rows)} calls in {", ".join(name for name, _ in modes)} builds; negative control rejected')
 
 
 if __name__ == '__main__':

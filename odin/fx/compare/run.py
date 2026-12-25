@@ -8,11 +8,16 @@ import sys
 
 sys.path.insert(0, 'odin/fx/oracle')
 from rust_build import build_host
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 root = Path(os.environ.get('RAVEN_RUN_DIR', '.raven'))
 root.mkdir(parents=True, exist_ok=True)
 binary = root / 'fx-compare'
-flags = ['-o:speed'] if os.environ.get('FX_OPTIMIZED') == '1' else ['-custom-attribute:raven_checked,raven_wrap']
+mode = sys.argv[1] if len(sys.argv) > 1 else 'checked'
+flags = dict(check_modes.select(('checked', [*PLAIN, '-custom-attribute:raven_checked,raven_wrap']),
+                                ('optimized', ['-o:speed'])))[mode]
 subprocess.run(['mise', 'exec', '--', 'odin', 'build', 'odin/fx/compare', '-out:' + str(binary), *flags], check=True)
 lines = subprocess.check_output([str(binary)], text=True).splitlines()
 commands = [line for line in lines if not line.startswith(('result ', 'expect-'))]

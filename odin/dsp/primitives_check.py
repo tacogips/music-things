@@ -4,8 +4,15 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import sys
 import subprocess
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
+
+
+MODES = check_modes.select(('debug', PLAIN), ('speed', ['-o:speed']))
 
 
 def compare_primitives():
@@ -31,11 +38,9 @@ def compare_primitives():
     run(['rustc', '--edition=2021', '-Awarnings', str(work / 'primitives.rs'), '-o', str(reference)])
     expected = work / 'reference.txt'
     run([str(reference)], expected)
-    for mode in ('debug', 'speed'):
+    for mode, flags in MODES:
         binary = work / ('odin-' + mode)
-        command = ['odin', 'build', 'odin/dsp/primitives_compare', '-out:' + str(binary)]
-        if mode == 'speed':
-            command.append('-o:speed')
+        command = ['odin', 'build', 'odin/dsp/primitives_compare', '-out:' + str(binary), *flags]
         run(command)
         actual = work / (mode + '.txt')
         run([str(binary)], actual)

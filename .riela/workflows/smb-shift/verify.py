@@ -7,6 +7,9 @@ import re
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
@@ -98,7 +101,7 @@ def verify(base, log, prove, proof_already_checked=False, routine=False, expecte
     run(log, ['python', '-B', '.agents/skills/odin-package-design/scripts/deps.py',
               PKG+'/consumer', '--require', PKG,
               '--forbid', 'vendor/raven'])
-    for mode in ('none', 'speed'):
+    for mode in check_modes.modes():
         flags = ['-vet', '-o:'+mode]
         run(log, ['odin', 'test', PKG, *flags, '-define:ODIN_TEST_RANDOM_SEED=12345',
                   '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true', '-out:'+str(out / ('unit-'+mode))],
@@ -123,7 +126,7 @@ def verify(base, log, prove, proof_already_checked=False, routine=False, expecte
         if len(files) != 100 or any(p.is_symlink() or not p.is_file() for p in files):
             raise ValueError('incomplete trace set')
         runner = out / 'replay-bin'
-        run(log, ['odin', 'build', PKG+'/replay', '-out:'+str(runner)])
+        run(log, ['odin', 'build', PKG+'/replay', '-out:'+str(runner), *PLAIN])
         run(log, [str(runner), *(str(p) for p in files)], r'^Replayed 100 traces$')
     else:
         run(log, [raven, 'quint', 'test', PKG+'/stream.qnt', 'safe', '100', '60', '12345'],

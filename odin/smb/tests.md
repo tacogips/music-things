@@ -84,10 +84,12 @@ verify step; no earlier log is cited as evidence here.
   written, hops, pending and latency, with canary checks and
   bitwise work-buffer preservation on error steps.
 - `controls.py`: Lean `#eval` differential rows vs the production
-  driver in both build modes, phase/bin and streaming mutations
+  driver in each planned build mode (`-o:none`; also `-o:speed` with
+  `ODIN_CHECK_RELEASE=1`), phase/bin and streaming mutations
   (each requiring the runner's failed-tests summary) plus corrupted
   replay evidence, each with precise failure and restored pass,
   all isolated under the fresh evidence directory.
-- `bench/`: built and run by `controls.py` from the staged copy
+- `bench/`: with `ODIN_CHECK_RELEASE=1` only, built and run by
+  `controls.py` from the staged copy
   with `-vet -o:speed` into the evidence directory; median/p99/max
   batch timings per config (diagnostics only, no speedup claim).

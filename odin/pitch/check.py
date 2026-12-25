@@ -25,6 +25,9 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PKG = "odin/pitch"
@@ -494,16 +497,19 @@ def main():
     # declarations cannot hide behind non-vet builds.
     step("harness-check", MX + ["odin", "check", f"{PKG}/harness", "-vet"], 300)
 
-    # Native Odin tests: debug (bad-memory trapping), none and speed,
-    # all under -vet (mirrors the verify driver's -vet modes).
+    # Native Odin tests, all under -vet: none (bad-memory trapping) by default; the
+    # release check adds the modeless debug build and speed.
     test_count = None
-    for label, extra in (("debug", ["-vet", "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"]),
-                         ("none", ["-vet", "-o:none", "-define:ODIN_TEST_TRACK_MEMORY=true",
-                                   "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"]),
-                         ("speed", ["-vet", "-o:speed", "-define:ODIN_TEST_TRACK_MEMORY=true",
-                                    "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"])):
+    suites = [("none", ["-vet", "-o:none", "-define:ODIN_TEST_TRACK_MEMORY=true",
+                        "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"])]
+    if check_modes.release():
+        suites = [("debug", ["-vet", "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"]),
+                  *suites,
+                  ("speed", ["-vet", "-o:speed", "-define:ODIN_TEST_TRACK_MEMORY=true",
+                             "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"])]
+    for label, flags in suites:
         name = f"odin-test-{label}"
-        text = step(name, MX + ["odin", "test", PKG, f"-out:{TMP}/pitch-test-{label}"] + extra,
+        text = step(name, MX + ["odin", "test", PKG, f"-out:{TMP}/pitch-test-{label}", *flags],
                     900, r"All tests were successful")
         if text:
             m = re.search(r"Finished (\d+) tests?", text)
@@ -555,10 +561,10 @@ def main():
     else:
         ok("quint-tlc", f"(log: {log})")
 
-    # Build the external harness (debug-opt for fixture/replay, speed for bench).
+    # Build the external harness for fixture and replay; bench builds its own.
     harness = TMP / "harness"
     rc, _text, log = run("harness-build",
-                         MX + ["odin", "build", f"{PKG}/harness", f"-out:{harness}"], 600)
+                         MX + ["odin", "build", f"{PKG}/harness", f"-out:{harness}", *PLAIN], 600)
     if rc == 0 and harness.is_file():
         ok("harness-build", f"(log: {log})")
         harness_ok = harness
@@ -597,28 +603,31 @@ def finish(harness, expected, meta_hex, test_count):
             ok("allocprobe", "alloc=0 resize=0 free=0 (log: %s)" % rel(log))
 
     # Release timings from the speed harness build.
-    harness_speed = TMP / "harness-speed"
-    rc, text, log = run("harness-build-speed",
-                          MX + ["odin", "build", f"{PKG}/harness", f"-out:{harness_speed}", "-o:speed"], 600)
     timing_lines = []
-    if rc != 0:
-        fail("release-timings", f"speed harness build exit {rc}", log)
-    else:
-        rc, text, log = run("bench", [str(harness_speed), "bench"], 600)
-        found = {}
-        for ln in text.splitlines():
-            m = re.fullmatch(r"timing name=(\w+) iterations=(\d+) elapsed_ms=(\S+) sink=(\S+)", ln.strip())
-            if m:
-                found[m.group(1)] = (int(m.group(2)), float(m.group(3)))
-                timing_lines.append(ln.strip())
-        want = {"compute_voiced": 2000, "compute_silence": 2000,
-                "push_voiced": 50, "push_silence": 50}
-        if rc != 0 or found.keys() != want.keys() or any(found[k][0] != v for k, v in want.items()) \
-                or any(not math.isfinite(v[1]) or v[1] < 0 for v in found.values()):
-            fail("release-timings", f"incomplete timing set: {sorted(found)}", log)
+    if check_modes.release():
+        harness_speed = TMP / "harness-speed"
+        rc, text, log = run("harness-build-speed",
+                              MX + ["odin", "build", f"{PKG}/harness", f"-out:{harness_speed}", "-o:speed"], 600)
+        if rc != 0:
+            fail("release-timings", f"speed harness build exit {rc}", log)
         else:
-            ok("release-timings", "cases=4 " + " ".join(
-                f"{k}={found[k][1]:.3f}ms" for k in sorted(found)) + f" (log: {rel(log)})")
+            rc, text, log = run("bench", [str(harness_speed), "bench"], 600)
+            found = {}
+            for ln in text.splitlines():
+                m = re.fullmatch(r"timing name=(\w+) iterations=(\d+) elapsed_ms=(\S+) sink=(\S+)", ln.strip())
+                if m:
+                    found[m.group(1)] = (int(m.group(2)), float(m.group(3)))
+                    timing_lines.append(ln.strip())
+            want = {"compute_voiced": 2000, "compute_silence": 2000,
+                    "push_voiced": 50, "push_silence": 50}
+            if rc != 0 or found.keys() != want.keys() or any(found[k][0] != v for k, v in want.items()) \
+                    or any(not math.isfinite(v[1]) or v[1] < 0 for v in found.values()):
+                fail("release-timings", f"incomplete timing set: {sorted(found)}", log)
+            else:
+                ok("release-timings", "cases=4 " + " ".join(
+                    f"{k}={found[k][1]:.3f}ms" for k in sorted(found)) + f" (log: {rel(log)})")
+    else:
+        print(f"SKIP release-timings: runs only with {check_modes.VARIABLE}=1", flush=True)
 
     # Quint ITF replay against actual Odin, every step.
     traces = {}
@@ -800,7 +809,7 @@ def finish(harness, expected, meta_hex, test_count):
         else:
             SRC.write_text(orig_bytes.decode().replace(MUT_ANCHOR, MUT_REPL))
             rc, text, log = run("mutation-build",
-                                  MX + ["odin", "build", f"{PKG}/harness", f"-out:{mut_harness}"], 600)
+                                  MX + ["odin", "build", f"{PKG}/harness", f"-out:{mut_harness}", *PLAIN], 600)
             if rc != 0:
                 fail("mutation", f"mutated build exit {rc}", log)
                 mutation_ok = False
@@ -824,7 +833,7 @@ def finish(harness, expected, meta_hex, test_count):
         controls_ok = False
     else:
         rc, text, log = run("mutation-restored-build",
-                              MX + ["odin", "build", f"{PKG}/harness", f"-out:{mut_harness}"], 600)
+                              MX + ["odin", "build", f"{PKG}/harness", f"-out:{mut_harness}", *PLAIN], 600)
         if rc != 0:
             fail("mutation-restore", f"restored build exit {rc}", log)
             mutation_ok = False

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from _port_base_common import Harness, TestFailure, eprint, main, read_text, sed_first
+from _port_base_common import PLAIN, Harness, TestFailure, eprint, main, read_text, sed_first
 
 REJECTS = [
     ("tests/itf/bad_dup_key.json", "Duplicate_Key"),
@@ -19,10 +19,10 @@ REJECTS = [
 
 def run() -> None:
     with Harness("stage2") as h:
-        h.run(["odin", "test", "quint-odin", f"-out:{h.path('itf_test')}"])
+        h.run(["odin", "test", "quint-odin", f"-out:{h.path('itf_test')}", *PLAIN])
 
         check = h.path("itf_check")
-        h.run(["odin", "build", "tests/itf", f"-out:{check}"])
+        h.run(["odin", "build", "tests/itf", f"-out:{check}", *PLAIN])
         h.run(
             [
                 "quint", "run", "specs/itf_showcase.qnt", "--backend", "rust",

@@ -3,7 +3,10 @@ from pathlib import Path
 import json
 import re
 import subprocess
+import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+from odin_flags import PLAIN  # noqa: E402
 
 
 def checked(args):
@@ -49,7 +52,7 @@ def main():
         raise SystemExit("Missing odin/rt/replay. Implement the typed replay driver first. See fixtures above.")
     exe = root / "replay"
     checked(["mise", "exec", "--", "odin", "build", "odin/rt/replay",
-             "-custom-attribute:raven_checked,raven_wrap", f"-out:{exe}"])
+             "-custom-attribute:raven_checked,raven_wrap", f"-out:{exe}", *PLAIN])
     for path, field in probes:
         exercise(exe, path, field)
 

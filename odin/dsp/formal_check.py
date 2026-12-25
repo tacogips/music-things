@@ -7,6 +7,8 @@ import socket
 import subprocess
 import tempfile
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+from odin_flags import PLAIN  # noqa: E402
 
 
 class LogTee:
@@ -111,7 +113,7 @@ def verify_delay():
              '--step=boundedStep', '--invariant=safe', '--max-steps=10',
              '--server-endpoint=' + tlc_endpoint()], timeout=240, cwd=work.resolve())
         binary = work / 'replay'
-        run(['odin', 'build', 'odin/dsp/replay', '-out:' + str(binary)])
+        run(['odin', 'build', 'odin/dsp/replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])
         original = traces[1]
         run([str(binary), '--corrupt', str(original)], expected=1,
@@ -150,7 +152,7 @@ def verify_follower():
              '--server-endpoint=' + tlc_endpoint()],
             timeout=240, cwd=work.resolve())
         binary = work / 'follower_replay'
-        run(['odin', 'build', 'odin/dsp/follower_replay', '-out:' + str(binary)])
+        run(['odin', 'build', 'odin/dsp/follower_replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])
         data = json.loads(traces[0].read_text())
         data['states'][1]['result'] = 1
@@ -204,7 +206,7 @@ def verify_fft():
              '--server-endpoint=' + tlc_endpoint()],
             timeout=240, cwd=work.resolve())
         binary = work / 'fft_replay'
-        run(['odin', 'build', 'odin/dsp/fft_replay', '-out:' + str(binary)])
+        run(['odin', 'build', 'odin/dsp/fft_replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])
         data = json.loads(traces[0].read_text())
         step = next(i for i, state in enumerate(data['states'])

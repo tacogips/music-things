@@ -13,3 +13,6 @@ Use the [Odin package design skill](.agents/skills/odin-package-design/SKILL.md)
 for package boundaries. Keep runtime code independent of verification tooling.
 Use `mise run build:port-raven` and `.raven/raven` for application checks.
 Use the standalone Quint CLI with the Rust simulator and TLC for model checking.
+
+Checks compile with `-o:none`. Only `ODIN_CHECK_RELEASE=1` adds optimized builds, and only `scripts/check_modes.py` reads it.
+Run `mise run test:release` before a release; product builds and benchmarks keep `-o:speed`.

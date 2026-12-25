@@ -48,7 +48,7 @@ depends = ["build:cli"]
 run = "bin/raven verify"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx"]
+depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx", "verify:check-modes"]
 run = [
   "bin/raven verify",
   "python tests/build_paths.py",
@@ -140,7 +140,8 @@ d=$(mktemp -d .raven/rt-reference.XXXXXXXX)
 trap 'rm -rf "$d"' EXIT
 rustc --edition=2021 --crate-name reference --crate-type lib .raven/port-reference/crates/rt/src/lib.rs -o "$d/libreference.rlib"
 rustc --edition=2021 tests/rt_schedule/reference.rs --extern reference="$d/libreference.rlib" -o "$d/reference"
-odin build tests/rt_schedule -custom-attribute:raven_checked,raven_wrap -out:"$d/native"
+flag=$(python3 -B scripts/odin_flags.py) || exit 2
+odin build tests/rt_schedule -custom-attribute:raven_checked,raven_wrap $flag -out:"$d/native"
 python tests/rt_schedule/compare.py "$d"
 '''
 
@@ -168,7 +169,10 @@ $r lean prove "$d/Checked.lean"
 
 [tasks."test:rt-native"]
 depends = ["builds:prepare"]
-run = "odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true -out:.raven/rt-native"
+run = '''
+flag=$(python3 -B scripts/odin_flags.py) || exit 2
+odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true $flag -out:.raven/rt-native
+'''
 
 [tasks."test:pitch"]
 description = "Check pitch estimates, streaming replay and failure controls against pinned DYWA fixtures"
@@ -208,3 +212,15 @@ description = "Check prepared stereo delay against its model, proof and Rust ora
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
 run = ".raven/raven builds run -- python -B odin/fx/delay/gate.py"
+
+[tasks."verify:check-modes"]
+description = "Check that only the release setting compiles optimized checks, with rejected controls"
+run = [
+  "python3 -B tests/check_modes/test_check.py",
+  "python3 -B tests/check_modes/check.py",
+]
+
+[tasks."test:release"]
+description = "Run the whole suite as the release check, with optimized builds"
+env = { ODIN_CHECK_RELEASE = "1" }
+run = "mise run test"

@@ -3,7 +3,10 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import sys
 import subprocess
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
 
 root = Path(__file__).resolve().parents[3]
 os.chdir(root)
@@ -17,7 +20,7 @@ commands = [
      "--max-samples=500", "--max-steps=60", "--invariant=safe", "--verbosity=1"],
     *[["exec", "--", "odin", "test", "odin/pitch", "-vet", "-o:" + mode,
        "-define:ODIN_TEST_TRACK_MEMORY=true", "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true",
-       "-out:.raven/pitch-" + mode] for mode in ("none", "speed")],
+       "-out:.raven/pitch-" + mode] for mode in check_modes.modes()],
     ["exec", "--", "python", "-B", "odin/pitch/check.py"],
     ["run", "test"],
 ]

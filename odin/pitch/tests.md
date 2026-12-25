@@ -2,10 +2,9 @@
 
 ## Tracked Odin tests (`pitch_test.odin`, 16 tests)
 
-Run: `odin test odin/pitch` (also run by `check.py` under `-vet` in
-debug bad-memory-trapping, `-o:none` and `-o:speed` modes — the
-none/speed modes mirror the verify driver's `-vet` invocations;
-all pass).
+Run: `odin test odin/pitch` (also run by `check.py` under `-vet` with
+`-o:none`; with `ODIN_CHECK_RELEASE=1` also in the modeless debug and
+`-o:speed` builds, mirroring the verify driver's `-vet` invocations).
 
 | Test | Covers |
 | --- | --- |

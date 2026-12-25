@@ -3,6 +3,9 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
@@ -10,6 +13,8 @@ out = root / '.raven/fx-gate'
 out.mkdir(parents=True, exist_ok=True)
 work = Path(os.environ['RAVEN_RUN_DIR'])
 failures = []
+MODES = check_modes.select(('checked', [*PLAIN, '-custom-attribute:raven_checked,raven_wrap']),
+                           ('optimized', ['-o:speed']))
 
 
 def run(name, command, env=None):
@@ -33,15 +38,12 @@ def run(name, command, env=None):
 
 
 for name, package in [('public', 'odin/fx'), ('consumer', 'odin/fx/consumer')]:
-    for mode, flags in [('checked', ['-custom-attribute:raven_checked,raven_wrap']),
-                        ('optimized', ['-o:speed'])]:
+    for mode, flags in MODES:
         run(f'{name}-{mode}', ['odin', 'test', package, *flags,
                                '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true',
                                '-out:' + str(work / (name + '-' + mode))])
-for mode in ('checked', 'optimized'):
-    env = os.environ.copy()
-    env['FX_OPTIMIZED'] = '1' if mode == 'optimized' else '0'
-    run('rust-' + mode, [sys.executable, '-B', 'odin/fx/compare/run.py'], env)
+for mode, _ in MODES:
+    run('rust-' + mode, [sys.executable, '-B', 'odin/fx/compare/run.py', mode])
 
 proof = Path('odin/fx/proofs/ParameterWrite.lean')
 audit = work / 'ParameterWriteAudit.lean'

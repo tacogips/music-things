@@ -11,6 +11,7 @@ from pathlib import Path
 from _port_base_common import (
     SKIP_MODEL_CHECK,
     Harness,
+    PLAIN,
     TestFailure,
     eprint,
     load_states,
@@ -35,7 +36,7 @@ def run() -> None:
         h.on_exit(restore)
 
         print("== unit tests ==", flush=True)
-        h.run(["odin", "test", "quint-odin", f"-out:{h.path('itf_test')}"])
+        h.run(["odin", "test", "quint-odin", f"-out:{h.path('itf_test')}", *PLAIN])
 
         print("== codegen: fresh output matches checked-in files ==", flush=True)
         h.run([QUINT, "check-codegen", "examples/counter_declarative/raven.model.json", "examples/kv_lease/raven.model.json"])
@@ -75,10 +76,10 @@ def run() -> None:
         kv = h.path("kv_lease")
         counter_mutant = h.path("counter_mutant")
         kv_mutant = h.path("kv_lease_mutant")
-        h.run(["odin", "build", "examples/counter_declarative", f"-out:{counter}"])
-        h.run(["odin", "build", "examples/kv_lease", f"-out:{kv}"])
-        h.run(["odin", "build", "examples/counter_declarative", f"-out:{counter_mutant}", "-define:RAVEN_COUNTER_CAP=11"])
-        h.run(["odin", "build", "examples/kv_lease", f"-out:{kv_mutant}", "-define:RAVEN_KV_KEEP_EXPIRED=true"])
+        h.run(["odin", "build", "examples/counter_declarative", f"-out:{counter}", *PLAIN])
+        h.run(["odin", "build", "examples/kv_lease", f"-out:{kv}", *PLAIN])
+        h.run(["odin", "build", "examples/counter_declarative", f"-out:{counter_mutant}", "-define:RAVEN_COUNTER_CAP=11", *PLAIN])
+        h.run(["odin", "build", "examples/kv_lease", f"-out:{kv_mutant}", "-define:RAVEN_KV_KEEP_EXPIRED=true", *PLAIN])
 
         print("== real Quint traces replay on the clean implementations ==", flush=True)
         h.run(

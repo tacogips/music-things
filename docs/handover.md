@@ -52,6 +52,10 @@ mise run --jobs 1 test:delay-fx
 ```
 
 Run `mise run --jobs 1 test` for the entire repository on resumption.
+Since 2026-12-25 checks compile with `-o:none`. Run `mise run test:release`
+(`ODIN_CHECK_RELEASE=1`) for the optimized builds; see the
+[check-modes design](migration/music-check-modes.md). The suite has not yet
+been run as a whole in either setting after that change.
 The final integration pass above covered the delay family. The remaining
 legacy effect inventory, end-to-end chain behavior and host-level audio
 verification are still open. Select the next family by comparing the legacy

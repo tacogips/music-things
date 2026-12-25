@@ -8,6 +8,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'oracle'))
 from rust_build import build_host
+sys.path.append(str(Path(__file__).resolve().parents[4] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 
 def bits(value):
@@ -21,7 +24,9 @@ def number(value):
 root = Path(os.environ.get('RAVEN_RUN_DIR', '.raven'))
 root.mkdir(parents=True, exist_ok=True)
 binary = root / 'eq-compare'
-subprocess.run(['odin', 'build', 'odin/fx/eq/compare', '-out:' + str(binary)] + (['-o:speed'] if 'speed' in sys.argv[1:] else []), check=True)
+mode = sys.argv[1] if len(sys.argv) > 1 else 'checked'
+flags = dict(check_modes.select(('checked', PLAIN), ('speed', ['-o:speed'])))[mode]
+subprocess.run(['odin', 'build', 'odin/fx/eq/compare', '-out:' + str(binary), *flags], check=True)
 host = build_host()
 lines = subprocess.run([str(binary)], capture_output=True, text=True, check=True).stdout.splitlines()
 commands, expected = [], []

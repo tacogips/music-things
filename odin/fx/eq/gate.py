@@ -6,6 +6,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import check_modes  # noqa: E402
+from odin_flags import PLAIN  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[3])
 work = Path(os.environ['RAVEN_RUN_DIR'])
@@ -50,7 +53,7 @@ for seed in ('17', '41'):
     run('seed-' + seed, quint + ['run', model, '--backend', 'rust', '--step', 'step', '--invariant', 'safe', '--seed', seed, '--max-steps', '32', '--out-itf', str(path)])
     traces.append(path)
 binary = str(work / 'eq-replay')
-if run('replay-build', ['odin', 'build', 'odin/fx/eq/replay', '-out:' + binary]) == 0:
+if run('replay-build', ['odin', 'build', 'odin/fx/eq/replay', '-out:' + binary, *PLAIN]) == 0:
     for path in traces:
         try:
             states = json.loads(path.read_text())['states']
@@ -81,9 +84,9 @@ if run('replay-build', ['odin', 'build', 'odin/fx/eq/replay', '-out:' + binary])
         failures.append('mutation-fixture')
 else:
     failures.append('replay-unavailable')
-for mode, flags in [('checked', []), ('speed', ['-o:speed'])]:
+for mode, flags in check_modes.select(('checked', PLAIN), ('speed', ['-o:speed'])):
     for package in ('odin/fx/eq', 'odin/fx/eq/consumer'):
-        run(mode + '-' + package.replace('/', '-'), ['odin', 'test', package, '-out:' + str(work / (mode + '-' + package.replace('/', '-')))] + flags)
+        run(mode + '-' + package.replace('/', '-'), ['odin', 'test', package, '-out:' + str(work / (mode + '-' + package.replace('/', '-'))), *flags])
     env_mode = mode
     run('audio-' + mode, [sys.executable, 'odin/fx/eq/compare/run.py', mode])
 run('audio-mutation', [sys.executable, 'odin/fx/eq/compare/run.py', 'checked', 'mutate'], 1, 'audio mismatch: command')
