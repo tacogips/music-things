@@ -379,7 +379,7 @@ def main():
         print("missing tool: mise (run via: mise exec -- python -B odin/pitch/check.py)")
         return 2
     # Use the same build path resolver as mise, including for direct invocation.
-    subprocess.run([sys.executable, "-B", "cli/build_paths.py"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "-B", "vendor/raven/cli/build_paths.py", "--project", "."], cwd=ROOT, check=True)
     TMP = Path(tempfile.mkdtemp(prefix="pitch-check.", dir=(ROOT / ".raven").resolve()))
     LOGDIR = TMP / "logs"
     LOGDIR.mkdir()

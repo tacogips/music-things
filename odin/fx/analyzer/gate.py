@@ -7,6 +7,7 @@ import sys
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
+from quint_server import tlc_endpoint  # noqa: E402
 
 root = Path(__file__).resolve().parents[3]
 os.chdir(root)
@@ -36,7 +37,8 @@ def run(name, args):
 
 run('lean', ['mise', 'exec', '--', '.raven/raven', 'lean', 'prove', 'odin/fx/analyzer/proofs/Bounds.lean'])
 run('oracle-comparison', [sys.executable, 'odin/fx/analyzer/oracle_compare.py'])
-run('tlc', ['mise', 'exec', '--', 'quint', 'verify', 'odin/fx/analyzer/ring_bounds.qnt', '--backend', 'tlc', '--step', 'advance', '--invariant', 'invariant', '--max-steps', '5'])
+run('tlc', ['mise', 'exec', '--', 'quint', 'verify', 'odin/fx/analyzer/ring_bounds.qnt', '--backend', 'tlc', '--step', 'advance', '--invariant', 'invariant', '--max-steps', '5',
+            '--server-endpoint=' + tlc_endpoint()])
 # TLC explores five transitions; directed tests cover wrap and retry beyond that bound.
 run('directed', ['mise', 'exec', '--', 'quint', 'test', 'odin/fx/analyzer/machine.qnt', '--backend', 'rust'])
 simulations = {}

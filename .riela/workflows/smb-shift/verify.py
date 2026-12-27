@@ -21,7 +21,7 @@ from evidence import snapshot, unchanged
 
 PKG = 'odin/smb'
 DESIGN = ('design.md', 'proofs/Shifter.lean', 'stream.qnt')
-INPUTS = ('odin', 'cli', '.gitmodules', 'vendor/raven', 'scripts', 'mise.toml',
+INPUTS = ('odin', '.gitmodules', 'vendor/raven', 'scripts', 'mise.toml',
           '.agents/skills/odin-package-design', '.riela/workflows/smb-shift')
 
 
@@ -55,7 +55,7 @@ ROUTINE_INPUTS = INPUTS + ('lean-odin', 'quint-odin', 'tests/test_smb_routing.py
                            'impl-plans/music-smb-live/design.md')
 
 def routine_snapshot():
-    return snapshot(ROOT, ROUTINE_INPUTS, excluded=('cli/raven-boot', 'odin/pitch/pitch.odin'))
+    return snapshot(ROOT, ROUTINE_INPUTS, excluded=('odin/pitch/pitch.odin',))
 
 def full_snapshot():
     return snapshot(ROOT, INPUTS)

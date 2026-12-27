@@ -6,6 +6,7 @@ import sys
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
+from quint_server import tlc_endpoint  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
@@ -54,7 +55,8 @@ audit.write_text(proof.read_text() + '\n' + '\n'.join(
 run('lean-audit', ['.raven/raven', 'lean', 'prove', str(audit)])
 run('projectionTest', ['quint', 'test', 'odin/fx/dispatch.qnt', '--match', 'projectionTest'])
 run('quint-control', ['quint', 'verify', 'odin/fx/dispatch.qnt', '--backend', 'tlc',
-                      '--step', 'controlStep', '--invariant', 'invariant'])
+                      '--step', 'controlStep', '--invariant', 'invariant',
+                      '--server-endpoint=' + tlc_endpoint()])
 run('quint-replay-controls', [sys.executable, '-B', 'odin/fx/replay/check.py'])
 if failures:
     print('Failed: ' + ', '.join(failures), file=sys.stderr)

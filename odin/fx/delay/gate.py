@@ -10,6 +10,7 @@ import tempfile
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
+from quint_server import tlc_endpoint  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[3])
 work = Path(os.environ['RAVEN_RUN_DIR']).resolve(strict=True)
@@ -67,7 +68,7 @@ run('lean-audit', ['.raven/raven', 'lean', 'prove', proof])
 model = 'odin/fx/delay/control.qnt'
 quint = ['mise', 'exec', '--', 'quint']
 run('quint-typecheck', quint + ['typecheck', model])
-run('quint-tlc', quint + ['verify', model, '--backend', 'tlc', '--invariant', 'safe', '--max-steps', '4'])
+run('quint-tlc', quint + ['verify', model, '--backend', 'tlc', '--invariant', 'safe', '--max-steps', '4', '--server-endpoint=' + tlc_endpoint()])
 traces = []
 for name in ('dispatch', 'seed-17', 'seed-41'):
     path = work / (name + '.itf.json')

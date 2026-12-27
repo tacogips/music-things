@@ -3,12 +3,12 @@ import json
 import os
 from pathlib import Path
 import signal
-import socket
 import subprocess
 import tempfile
 import sys
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
 from odin_flags import PLAIN  # noqa: E402
+from quint_server import tlc_endpoint  # noqa: E402
 
 
 class LogTee:
@@ -69,13 +69,6 @@ def owned_run(command, log, timeout=None, cwd=None):
     finally:
         for sig, handler in previous.items():
             signal.signal(sig, handler)
-
-
-def tlc_endpoint():
-    """Choose a local ephemeral port to avoid the shared Quint default server."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
-        listener.bind(("127.0.0.1", 0))
-        return "localhost:" + str(listener.getsockname()[1])
 
 
 def verify_delay():

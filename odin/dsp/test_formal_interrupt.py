@@ -4,11 +4,12 @@ import signal
 import unittest
 from unittest.mock import patch
 import formal_check
+import quint_server
 
 
 class InterruptTest(unittest.TestCase):
     def test_tlc_endpoint_uses_ephemeral_local_port(self):
-        with patch.object(formal_check.socket, 'socket') as factory:
+        with patch.object(quint_server.socket, 'socket') as factory:
             listener = factory.return_value.__enter__.return_value
             listener.getsockname.return_value = ('127.0.0.1', 43127)
             self.assertEqual(formal_check.tlc_endpoint(), 'localhost:43127')

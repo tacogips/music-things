@@ -21,8 +21,8 @@ Run routing and rejection tests once before proof with private scratch. Failure 
   `impl-plans/music-smb-live/design.md`. Record path inventory, inode, ctime
   and content hashes, including the three package contract hashes for
   `odin/smb/design.md`, `proofs/Shifter.lean` and `stream.qnt`.
-  Skip only the existing metadata/output exclusions and exact generated
-  `cli/raven-boot` and concurrent `odin/pitch/pitch.odin` in routine mode.
+  Skip only the existing metadata/output exclusions and exact
+  concurrent `odin/pitch/pitch.odin` in routine mode.
 - Run Raven Lean prove on the exact pristine source, require the unique
   positive theorem axiom-audit marker, then run Raven Quint check on the
   pristine model. Compare the full original snapshot, including this design,
