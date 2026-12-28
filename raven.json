@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "models": {
+    "odin/fx/analyzer/machine.qnt": {"step": "advance", "invariant": "invariant", "steps": 40},
+    "odin/fx/analyzer/ring_bounds.qnt": {"step": "advance", "invariant": "invariant", "verify": ["--backend", "tlc", "--max-steps", "5"]},
+    "odin/fx/dispatch.qnt": {"invariant": "invariant"},
+    "specs/counter.qnt": {"samples": 10, "steps": 30, "traces": 10, "seed": 42, "verify": ["--backend", "tlc"]},
+    "specs/itf_showcase.qnt": {"step": "step_", "invariant": "bounded", "samples": 8, "traces": 8, "steps": 5, "seed": 11},
+    "specs/kv_lease.qnt": {"verify": ["--backend", "tlc"]}
+  },
+  "replays": {
+    "odin/dsp/fft_replay": {"models": ["odin/dsp/FFT.qnt"]},
+    "odin/dsp/follower_replay": {"models": ["odin/dsp/Follower.qnt"]},
+    "odin/dsp/replay": {"models": ["odin/dsp/Delay.qnt"]},
+    "odin/rt/replay": {"models": ["odin/rt/spec/clock.qnt", "odin/rt/spec/ring.qnt", "odin/rt/spec/scheduler.qnt", "odin/rt/spec/transport.qnt"]},
+    "replay": {"models": ["specs/counter.qnt"]},
+    "tests/itf": {"models": ["specs/itf_showcase.qnt"]}
+  },
+  "traces": {
+    "tests/regression/counter_cap_mutant.itf.json": "examples/counter_declarative",
+    "tests/regression/kv_keep_expired_mutant.itf.json": "examples/kv_lease"
+  },
+  "skip": {
+    "odin/rt/proofs/CoreBridge.lean": "Proved with the generated RT definitions by odin/rt/check.py.",
+    "tests/rt_schedule/Bounds.lean": "Proved with the generated RT definitions by mise run verify:rt-core."
+  }
+}

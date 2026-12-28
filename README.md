@@ -32,18 +32,27 @@ Run from the project root. Review the configuration before trusting it.
 ```text
 mise trust
 mise install
-mise run build:cli
+git submodule update --init --recursive
+mise run builds:prepare
+mise run verify:formal
 mise run test
 ```
 
-The first model check downloads Apalache and TLC through Quint. Use
-`mise run verify` for model checking, replay and native proof integration.
-`mise run test` also checks failure handling. The native Raven commands under ignored bin/ are on the
-mise PATH. Prefix commands with `mise exec --` outside an activated shell.
+`builds:prepare` builds the pinned CLI in ignored `bin/`, then runs
+`raven builds prepare` and `raven init`. From an activated mise shell, use
+`raven verify --list` to see the project plan or `raven verify odin/dsp` to
+check a package. Prefix Raven commands with `mise exec --` outside an
+activated shell. The realtime models import a generated module. Run
+`mise run prepare:rt-model` before invoking Raven directly on those models.
+
+`mise run verify:formal` runs the project plan and prepares the realtime
+module. `mise run test` also runs native tests and failure controls. The
+first TLC check may require Quint to download its checker. See the
+[Raven migration inventory](docs/migration/ravenuse-music-things.md).
 
 ## Build output
 
-For a fresh checkout, `mise run build:cli` and tasks that depend on it prepare
+For a fresh checkout, `mise run builds:prepare` and tasks that depend on it prepare
 two local links. `.raven` points to `~/.builds/raven/<directory>-<hash>/` and
 `_apalache-out` points to its `_apalache-out` subdirectory. The hash is
 the first 16 hex digits of SHA-256 of the canonical checkout path. Same-name
@@ -165,7 +174,8 @@ Lean module. The local executable uses the project library and pinned Lean
 runtime. Rebuild after moving the checkout. The proof covers the Lean function.
 The host, compiler, FFI and memory management remain trusted.
 
-Use `raven quint` and `raven lean` as aliases, or `raven verify` to run both.
+Use `raven quint codegen --all` and `raven lean bindings --all` to renew
+the checked-in adapters and bindings.
 
 ### SMB verification
 

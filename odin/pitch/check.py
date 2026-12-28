@@ -378,8 +378,9 @@ def main():
     if not shutil.which("mise"):
         print("missing tool: mise (run via: mise exec -- python -B odin/pitch/check.py)")
         return 2
-    # Use the same build path resolver as mise, including for direct invocation.
-    subprocess.run([sys.executable, "-B", "vendor/raven/cli/build_paths.py", "--project", "."], cwd=ROOT, check=True)
+    if not (ROOT / RAVEN).is_file():
+        subprocess.run(["mise", "run", "build:port-raven"], cwd=ROOT, check=True)
+    subprocess.run([str(ROOT / RAVEN), "builds", "prepare", "--project", "."], cwd=ROOT, check=True)
     TMP = Path(tempfile.mkdtemp(prefix="pitch-check.", dir=(ROOT / ".raven").resolve()))
     LOGDIR = TMP / "logs"
     LOGDIR.mkdir()
@@ -387,12 +388,6 @@ def main():
 
     step("odin-version", MX + ["odin", "version"], 60, r"dev-2026")
     step("quint-version", MX + ["quint", "--version"], 60, r"0\.35")
-    if not (ROOT / RAVEN).exists():
-        step("build-port-raven", ["mise", "run", "build:port-raven"], 1800)
-    if not (ROOT / RAVEN).exists():
-        fail("raven-binary", f"missing {RAVEN} (run: mise run build:port-raven)")
-        print(f"PITCH_FAILED failures={sum(1 for r in results if r[1]=='FAIL')}")
-        return 1
 
     check_pin_archive()
 

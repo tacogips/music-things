@@ -17,7 +17,8 @@ FFT_Plan :: union { FFT_Data }
 fft_data :: proc(p: ^FFT_Plan) -> ^FFT_Data {
  if p == nil { return nil }
  if _, ok := p^.(FFT_Data); !ok { return nil }
- return transmute(^FFT_Data)p
+ // lifetime: the caller owns the plan and its active FFT_Data.
+ return cast(^FFT_Data)p
 }
 fft_size :: proc(request: int) -> (int, bool) {
  if request < 0 || request > FFT_MAX_SIZE { return 0, false }

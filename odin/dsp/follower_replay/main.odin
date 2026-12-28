@@ -1,7 +1,7 @@
 package main
 
 import dsp ".."
-import q "../../../vendor/raven/quint-odin"
+import q "../../../quint-odin"
 import "core:fmt"
 import "core:os"
 

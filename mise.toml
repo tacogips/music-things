@@ -36,22 +36,47 @@ raw_args = true
 run = "python scripts/odin-build.py"
 
 [tasks.build]
-depends = ["build:cli"]
+depends = ["builds:prepare"]
 run = "bin/raven-lean build"
 
 [tasks.run]
-depends = ["build:cli"]
+depends = ["builds:prepare"]
 run = "bin/raven-lean run"
 
 [tasks.verify]
-depends = ["build:cli"]
-run = "bin/raven verify"
+description = "Run the project's formal verification"
+depends = ["verify:formal"]
+
+[tasks.prove]
+description = "Verify the core Lean proof and bindings"
+depends = ["builds:prepare"]
+run = "bin/raven verify proofs/Verified.lean"
+
+[tasks.model]
+description = "Verify the counter model"
+depends = ["builds:prepare"]
+run = "bin/raven verify specs/counter.qnt"
+
+[tasks.replay]
+description = "Verify the counter replay"
+depends = ["builds:prepare"]
+run = "bin/raven verify replay"
+
+[tasks."verify:lean"]
+description = "Check the verified core or a standalone Lean proof"
+depends = ["builds:prepare"]
+usage = 'arg "[file]" help="Lean proof file" default="proofs/Verified.lean"'
+run = 'bin/raven lean prove "$usage_file"'
+
+[tasks."verify:formal"]
+description = "Discover and run the project's Raven formal checks"
+depends = ["prepare:rt-model"]
+run = "bin/raven verify --jobs 2"
 
 [tasks.test]
-depends = ["build:cli", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx", "verify:check-modes"]
+depends = ["builds:prepare", "build:cli", "verify:formal", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx", "verify:check-modes"]
 run = [
-  "bin/raven verify",
-  "python tests/build_paths.py",
+  "bin/raven lean run",
   "python tests/negative.py",
   "bin/raven-ir extract-quint examples/gate_controller -o .raven/gate.qnt",
   "bin/raven-quint check .raven/gate.qnt",
@@ -64,66 +89,67 @@ run = [
 ]
 
 [tasks."test:itf"]
-depends = ["build:cli"]
+depends = ["builds:prepare"]
 description = "Stage 2: strict ITF decoder, unit tests and real Quint traces"
 run = "python tests/stage2_itf.py"
 
 [tasks."test:quint"]
-depends = ["build:cli"]
+depends = ["builds:prepare"]
 description = "Stage 3: codegen, typed drivers, mutants and shrinking"
 run = "python tests/stage3_quint_connect.py"
 
-[tasks.prove]
-depends = ["build:cli"]
-run = "bin/raven-lean prove"
-
-[tasks.replay]
-depends = ["build:cli"]
-run = "bin/raven-quint test"
-
-[tasks.model]
-depends = ["build:cli"]
-run = "bin/raven-quint verify specs/counter.qnt --backend tlc --invariant safe"
-
-[tasks."verify:lean"]
-depends = ["build:cli"]
-description = "Check the verified core or a standalone Lean proof"
-usage = 'arg "[file]" help="Lean proof file" default="proofs/Verified.lean"'
-run = 'bin/raven-lean prove "$usage_file"'
-
 [tasks."raven:checkout"]
-description = "Initialize the pinned Raven Git submodule and link the paths its tools expect"
-run = "python -B scripts/raven-setup.py"
+description = "Initialize the pinned Raven Git submodule"
+run = "git submodule update --init -- vendor/raven"
 
-[tasks."builds:prepare"]
+[tasks."build:raven"]
+description = "Bootstrap the pinned Raven CLI and its aliases outside Raven output"
 depends = ["raven:checkout"]
-description = "Link Raven and Apalache scratch directories to per-checkout storage"
-run = "python -IB vendor/raven/cli/build_paths.py --project ."
-
-[tasks."builds:migrate"]
-depends = ["raven:checkout"]
-description = "Move existing local scratch directories to per-checkout storage while idle"
-run = "python -IB vendor/raven/cli/build_paths.py --project . --migrate"
-
-[tasks."build:cli"]
-depends = ["builds:prepare"]
-description = "Build bin/raven and its alias links from the pinned submodule"
-sources = ["vendor/raven/cli/*.odin", "vendor/raven/ir/args/*.odin", "vendor/raven/cli/run_dir.py", "vendor/raven/cli/raven-builds.md", "vendor/raven/cli/build_paths.py"]
+sources = [
+  "vendor/raven/cli/*.odin",
+  "vendor/raven/cli/raven-builds.md",
+  "vendor/raven/ir/args/*.odin",
+  "vendor/raven/support/*.odin",
+  "vendor/raven/formal/*.odin",
+  "vendor/raven/ir/*.odin",
+  "vendor/raven/ir/cmd/*.odin",
+  "vendor/raven/ir/kernel/*.odin",
+  "vendor/raven/quint-odin/*.odin",
+  "vendor/raven/lean-odin/Audit.lean",
+  "vendor/raven/lean-odin/runtime.c",
+  "vendor/raven/tests/parity_native/spec/*.odin",
+]
 outputs = ["bin/raven", "bin/raven-ir", "bin/raven-lean", "bin/raven-quint"]
 run = [
-  "odin build vendor/raven/cli -out:.raven/raven-boot",
-  ".raven/raven-boot install bin",
+  "mkdir -p bin",
+  "odin check vendor/raven/cli -vet",
+  "odin build vendor/raven/cli -o:none -out:bin/raven",
+  "bin/raven install bin",
 ]
+
+[tasks."builds:prepare"]
+depends = ["build:raven"]
+description = "Prepare Raven output storage and install project support files"
+run = ["bin/raven builds prepare --project .", "bin/raven init"]
+
+[tasks."builds:migrate"]
+depends = ["build:raven"]
+description = "Move existing local scratch directories to per-checkout storage while idle"
+run = "bin/raven builds migrate --project ."
+
+[tasks."build:cli"]
+description = "Build the pinned Raven CLI and prepare project support"
+depends = ["builds:prepare"]
 
 [tasks."build:ir"]
 description = "Build the IR worker .raven/raven-ir when ir/ changed (content fingerprint)"
-depends = ["build:cli"]
+depends = ["builds:prepare"]
 run = "bin/raven ir build-worker"
 
 [tasks."build:port-raven"]
 description = "Build the pinned Raven CLI used for the application port"
 depends = ["builds:prepare"]
-run = "odin build vendor/raven/cli -out:.raven/raven"
+run = ["odin check vendor/raven/cli -vet", "odin build vendor/raven/cli -o:none -out:.raven/raven"]
 
 [tasks."port:reference"]
 description = "Restore the read-only Rust reference sources for the migration workflow"
@@ -149,6 +175,14 @@ flag=$(python3 -B scripts/odin_flags.py) || exit 2
 odin build tests/rt_schedule -custom-attribute:raven_checked,raven_wrap $flag -out:"$d/native"
 python tests/rt_schedule/compare.py "$d"
 '''
+
+[tasks."prepare:rt-model"]
+description = "Generate the shared IR module imported by the realtime Quint models"
+depends = ["build:port-raven"]
+run = [
+  "mkdir -p .raven/rt",
+  ".raven/raven ir extract-quint odin/rt/core -o .raven/rt/core.qnt",
+]
 
 [tasks."verify:rt-core"]
 description = "Check the extracted realtime decisions against the pinned Raven toolchain"
