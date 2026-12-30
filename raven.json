@@ -23,7 +23,7 @@
     "odin/dsp/fft_replay": {"models": ["odin/dsp/FFT.qnt"]},
     "odin/dsp/follower_replay": {"models": ["odin/dsp/Follower.qnt"]},
     "odin/dsp/replay": {"models": ["odin/dsp/Delay.qnt"]},
-    "odin/rt/replay": {"models": ["odin/rt/spec/clock.qnt", "odin/rt/spec/ring.qnt", "odin/rt/spec/scheduler.qnt", "odin/rt/spec/transport.qnt"]},
+    "odin/rt/replay": {"inputs": [], "models": ["odin/rt/spec/clock.qnt", "odin/rt/spec/ring.qnt", "odin/rt/spec/scheduler.qnt", "odin/rt/spec/transport.qnt"]},
     "replay": {"models": ["specs/counter.qnt"]},
     "tests/itf": {"models": ["specs/itf_showcase.qnt"]}
   },
