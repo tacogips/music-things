@@ -29,3 +29,21 @@ Run `mise run prepare:rt-model` after editing `odin/rt/core`.
 
 Checks compile with `-o:none`. Only `ODIN_CHECK_RELEASE=1` adds optimized builds, and only `scripts/check_modes.py` reads it.
 Run `mise run test:release` before a release; product builds and benchmarks keep `-o:speed`.
+
+## Time budget
+
+A slow check is a defect of the check. On an otherwise idle machine the complete
+test takes at most 30 minutes, at most 10 when nothing changed, and one task at
+most 5. When a check exceeds this, measure what its time is spent on and remove
+work before running more of it in parallel. State the cause in the report.
+
+- After a failure repeat only the checks that failed or whose inputs changed. A
+  script or agent workflow that retries follows the same rule.
+- Every model and proof runs through one `raven verify`, never one after another
+  in a list of commands, and never again in a second task.
+- Compile a package once for each set of compile-time flags and select its tests
+  at run time.
+- Injected faults prove that a check can fail. Run them when that check changed,
+  on request, and before a release, not in the complete test.
+- Count whole test runs, builds and agents of all checkouts together when choosing
+  how many run at once. A large Odin build uses every core and several gigabytes.
