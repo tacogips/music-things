@@ -7,3 +7,5 @@ Read .riela/workflows/smb-shift/README.md in full before acting. All scope, evid
 Add independent numerical, counterexample, allocation failure, ownership and replay tests. Do not edit design.md, proofs/Shifter.lean or stream.qnt. Write tests.md with reproducible evidence. Do not modify production.
 
 All reports, design and proof files are in odin/smb/.
+
+Follow Fewer runs in AGENTS.md: reuse logs that are newer than their inputs.

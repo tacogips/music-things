@@ -18,8 +18,6 @@ print(f'Check artifacts: {work}', flush=True)
 checks = [
     [sys.executable, '-B', 'odin/dsp/test_formal_interrupt.py'],
     [sys.executable, '-B', 'odin/dsp/test_primitives_compare.py'],
-    ['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/Bounds.lean'],
-    ['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/FFT.lean'],
     *[['odin', 'test', 'odin/dsp', '-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true', *flags, '-out:' + str(work / name)]
       for name, flags in check_modes.select(('test-debug', PLAIN), ('test-optimized', ['-o:speed']))],
     ['odin', 'run', 'odin/dsp/oracle_compare', '-out:' + str(work / 'oracle-compare'), *PLAIN],
@@ -39,7 +37,7 @@ for cmd in checks:
 negative = work / 'FFT-negative.lean'
 negative.write_text(Path('odin/dsp/proofs/FFT.lean').read_text() +
                     '\nexample : (2 : Nat) * (8 / 4) < 8 / 2 := by decide\n')
-cmd = ['.raven/raven', 'lean', 'prove', str(negative)]
+cmd = ['bin/raven', 'lean', 'prove', str(negative)]
 print('+', ' '.join(cmd), '(expected failure)', flush=True)
 try:
     result = owned_run(cmd, sys.stdout)

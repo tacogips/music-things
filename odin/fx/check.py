@@ -4,13 +4,13 @@ from pathlib import Path
 import subprocess
 import sys
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
-from quint_server import tlc_endpoint  # noqa: E402
 
 root = Path(__file__).resolve().parents[2]
 os.chdir(root)
-out = root / '.raven/fx-gate'
+out = raven_output.output() / 'fx-gate'
 out.mkdir(parents=True, exist_ok=True)
 work = Path(os.environ['RAVEN_RUN_DIR'])
 failures = []
@@ -52,11 +52,7 @@ audit.write_text(proof.read_text() + '\n' + '\n'.join(
     '#print axioms FxParameterWrite.' + theorem for theorem in (
         'accepted_write_active', 'accepted_write_stores_bounded', 'bounded_in_range',
         'accepted_write_preserves_other', 'rejected_write_preserves')) + '\n')
-run('lean-audit', ['.raven/raven', 'lean', 'prove', str(audit)])
-run('projectionTest', ['quint', 'test', 'odin/fx/dispatch.qnt', '--match', 'projectionTest'])
-run('quint-control', ['quint', 'verify', 'odin/fx/dispatch.qnt', '--backend', 'tlc',
-                      '--step', 'controlStep', '--invariant', 'invariant',
-                      '--server-endpoint=' + tlc_endpoint()])
+run('lean-audit', ['bin/raven', 'lean', 'prove', str(audit)])
 run('quint-replay-controls', [sys.executable, '-B', 'odin/fx/replay/check.py'])
 if failures:
     print('Failed: ' + ', '.join(failures), file=sys.stderr)

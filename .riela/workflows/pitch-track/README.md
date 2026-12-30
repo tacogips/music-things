@@ -2,14 +2,14 @@
 
 Read AGENTS.md, Odin coding and package design skills, Raven Lean and Quint
 skills, and the archived Rust implementation and every relevant test under
-.raven/port-reference/crates/pitch. The pinned source is
+$(raven home)/port-reference/crates/pitch. The pinned source is
 fd3d57a20411a9884e01310d8dfc867d1c63ee2f. Use git show if necessary.
 Work exclusively in odin/pitch. No workflow, submodule or RT edits, commits,
 pushes, new dependencies, or unverified performance claims. Target Odin
 dev-2026-12. Use Raven home for evidence, binaries and generated traces.
 Use a private temporary directory under the hashed checkout build root.
 If a worker sandbox blocks a command, record it and continue source work.
-The command step independently runs the real checks and writes .raven/pitch-check.log.
+The command step independently runs the real checks and writes $(raven home)/pitch-check.log.
 
 Port the full DYWA tracker with Odin ownership and caller-controlled storage,
 bounded no-allocation analysis, arbitrary streaming blocks, overlap, reset,

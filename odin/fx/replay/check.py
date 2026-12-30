@@ -8,11 +8,12 @@ import subprocess
 import sys
 import tempfile
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import raven_output  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[3]
 os.chdir(ROOT)
-OUT = ROOT / '.raven' / 'fx-replay-check-runs'
+OUT = raven_output.output() / 'fx-replay-check-runs'
 OUT.mkdir(parents=True, exist_ok=True)
 work = Path(tempfile.mkdtemp(prefix='run-', dir=OUT))
 
@@ -39,7 +40,6 @@ def require(name, args):
 
 def main():
     model = ROOT / 'odin/fx/dispatch.qnt'
-    require('quint-suite', ['mise', 'exec', '--', 'quint', 'test', model, '--backend', 'rust', '--match', '^(namedChange|directed)$'])
     traces = {}
     for test in ('namedChange', 'directed'):
         trace = work / (test + '.itf.json')

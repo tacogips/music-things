@@ -58,7 +58,7 @@ module control {
     rate' = rate, value' = value, bypass' = bypass,
     history' = if (ready and not(bypass)) true else history
   }
-  // Reduced domain keeps TLC finite; directed runs cover the remaining kinds.
+  // Reduced domain keeps the model checker finite; directed runs cover the remaining kinds.
   action step = any {
     { nondet k = Set(0, 5).oneOf() nondet r = Set(32000, 96000, 768000).oneOf() prepare(k, r) },
     { nondet v = Set(0, 1, 2).oneOf() update(v) },

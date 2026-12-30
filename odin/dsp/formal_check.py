@@ -8,7 +8,6 @@ import tempfile
 import sys
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
 from odin_flags import PLAIN  # noqa: E402
-from quint_server import tlc_endpoint  # noqa: E402
 
 
 class LogTee:
@@ -86,7 +85,6 @@ def verify_delay():
             if result.returncode != expected or (diagnostic and diagnostic not in result.stdout):
                 raise RuntimeError(f'Unexpected result for {command}; see {log_path}')
 
-        run(['.raven/raven', 'quint', 'check', model])
         traces = []
         for name in ('repeatedWraps', 'failedPrefixWrite', 'grantsAndExhaustion'):
             path = work / (name + '.json')
@@ -102,9 +100,6 @@ def verify_delay():
         if not random_path.is_file():
             raise RuntimeError(f'Missing seeded trace {random_path}; see {log_path}')
         traces.append(random_path)
-        run(['quint', 'verify', str(Path(model).resolve()), '--backend=tlc',
-             '--step=boundedStep', '--invariant=safe', '--max-steps=10',
-             '--server-endpoint=' + tlc_endpoint()], timeout=240, cwd=work.resolve())
         binary = work / 'replay'
         run(['odin', 'build', 'odin/dsp/replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])
@@ -130,8 +125,6 @@ def verify_follower():
             if result.returncode != expected or (diagnostic and diagnostic not in result.stdout):
                 raise RuntimeError(f'Unexpected result for {command}; see {log_path}')
 
-        run(['.raven/raven', 'lean', 'prove', 'odin/dsp/proofs/Follower.lean'])
-        run(['.raven/raven', 'quint', 'check', model])
         traces = []
         for name in ('rise', 'fall', 'resetTrace'):
             path = work / (name + '.json')
@@ -140,10 +133,6 @@ def verify_follower():
             if not path.is_file():
                 raise RuntimeError(f'Missing directed trace {path}; see {log_path}')
             traces.append(path)
-        run(['quint', 'verify', str(Path(model).resolve()), '--backend=tlc',
-             '--step=boundedStep', '--invariant=safe', '--max-steps=4',
-             '--server-endpoint=' + tlc_endpoint()],
-            timeout=240, cwd=work.resolve())
         binary = work / 'follower_replay'
         run(['odin', 'build', 'odin/dsp/follower_replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])
@@ -171,7 +160,6 @@ def verify_fft():
             if result.returncode != expected or (diagnostic and diagnostic not in result.stdout):
                 raise RuntimeError(f'Unexpected result for {command}; see {log_path}')
 
-        run(['.raven/raven', 'quint', 'check', model])
         traces = []
         for name in ('reuse', 'refusal', 'layouts'):
             path = work / (name + '.json')
@@ -194,10 +182,6 @@ def verify_fft():
                     for s in states}
         if not set(required) <= observed:
             raise RuntimeError(f'FFT trace coverage missing {set(required) - observed}; see {log_path}')
-        run(['quint', 'verify', str(Path(model).resolve()), '--backend=tlc',
-             '--step=boundedStep', '--invariant=safe', '--max-steps=4',
-             '--server-endpoint=' + tlc_endpoint()],
-            timeout=240, cwd=work.resolve())
         binary = work / 'fft_replay'
         run(['odin', 'build', 'odin/dsp/fft_replay', '-out:' + str(binary), *PLAIN])
         run([str(binary), *map(str, traces)])

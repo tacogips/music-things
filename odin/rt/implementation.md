@@ -4,7 +4,7 @@ Implements `design.md` for dev-2026-12 on macOS. All paths are relative to the r
 
 ## Status
 
-Verified by `odin/rt/check.py` (coordinator log `.raven/port-check.log`, per-step logs `.raven/rt/*.log`): 9/9 core tests, 69/69 native tests with `-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true`, 6/6 standalone Lean proofs, Raven IR extraction/freshness over `odin/rt/core` (28 procedures, 23 obligations), Lean proofs over the extracted `RtCore` for all 28 procedures (`proofs/CoreBridge.lean` + `tests/rt_schedule/Bounds.lean`), read-only `raven-quint check-codegen` for all four models' adapters, Quint `safe` runs plus reachability witnesses and directed traces for `ring`/`scheduler`/`clock`/`transport`, ITF replay of witness/directed/random traces against production Odin (tamper rejection for scalars, list fields, `op`, and action input arguments), and a staged `event_due` mutant that fails Lean by theorem name, diverges in replay, and violates the Quint `safe` invariant. See `tests.md` for the check inventory.
+Verified by `odin/rt/check.py` (coordinator log `$(raven home)/port-check.log`, per-step logs `$(raven home)/rt/*.log`): 9/9 core tests, 69/69 native tests with `-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true`, 6/6 standalone Lean proofs, Raven IR extraction/freshness over `odin/rt/core` (28 procedures, 23 obligations), Lean proofs over the extracted `RtCore` for all 28 procedures (`proofs/CoreBridge.lean` + `tests/rt_schedule/Bounds.lean`), read-only `raven-quint check-codegen` for all four models' adapters, Quint `safe` runs plus reachability witnesses and directed traces for `ring`/`scheduler`/`clock`/`transport`, ITF replay of witness/directed/random traces against production Odin (tamper rejection for scalars, list fields, `op`, and action input arguments), and a staged `event_due` mutant that fails Lean by theorem name, diverges in replay, and violates the Quint `safe` invariant. See `tests.md` for the check inventory.
 
 ## Layout
 
@@ -21,7 +21,7 @@ Verified by `odin/rt/check.py` (coordinator log `.raven/port-check.log`, per-ste
 | `odin/rt/proofs/` | Lean files (`CoreBridge.lean` is over the extraction, the rest are standalone models). |
 | `odin/rt/spec/` | Quint models with `witness_*` reachability values and `directed_*` runs. |
 | `odin/rt/replay/` | Typed `quint-odin` ITF replay drivers for ring, scheduler, clock and transport. |
-| `odin/rt/check.py` | Verification driver; logs under `.raven/rt/`. |
+| `odin/rt/check.py` | Verification driver; logs under `$(raven home)/rt/`. |
 
 ## Ownership and concurrency
 

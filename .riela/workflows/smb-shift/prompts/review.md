@@ -4,3 +4,5 @@ Check the full diff and actual fresh verification log against baseline, design a
 Return only adapter JSON {"when":{"approved":false},"payload":{"findings":"actionable findings"}} using true only on explicit approval.
 
 All reports, design and proof files are in odin/smb/.
+
+Follow Fewer runs in AGENTS.md: reuse logs that are newer than their inputs.

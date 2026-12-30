@@ -10,14 +10,14 @@ review for clock, transport, ring and scheduler. The [streaming pitch tracker](o
 [package review](odin/pitch/review.md). Run `mise run test:pitch` to compare
 the tracker with 15 archived fixtures, replay the streaming model and
 verify that corrupted traces and an altered estimator fail. Each run
-records its evidence in a private `.raven/pitch-check.*` directory.
+records its evidence in a private `$(raven home)/pitch-check.*` directory.
 Use a checkout with Git history to prepare the archived Rust sources for review.
 The application tests use the pinned Raven submodule.
 
 ```sh
 git submodule update --init --recursive
 mise install
-mise run build:port-raven
+mise run builds:prepare
 mise run port:reference
 riela workflow validate rt-engine-loop --workflow-definition-dir .riela/workflows
 riela workflow validate pitch-track --workflow-definition-dir .riela/workflows
@@ -29,44 +29,36 @@ riela workflow validate pitch-track --workflow-definition-dir .riela/workflows
 Proof-driven Odin starter for macOS with Xcode command line tools and mise.
 Run from the project root. Review the configuration before trusting it.
 
-```text
-mise trust
-mise install
+```sh
 git submodule update --init --recursive
+mise trust && mise install
 mise run builds:prepare
+mise exec -- raven veil install
 mise run verify:formal
 mise run test
 ```
 
-`builds:prepare` builds the pinned CLI in ignored `bin/`, then runs
-`raven builds prepare` and `raven init`. From an activated mise shell, use
-`raven verify --list` to see the project plan or `raven verify odin/dsp` to
-check a package. Prefix Raven commands with `mise exec --` outside an
-activated shell. The realtime models import a generated module. Run
-`mise run prepare:rt-model` before invoking Raven directly on those models.
+Install Veil once per machine. `mise run builds:prepare` builds the pinned
+CLI in `bin/` and initializes the project. In an activated mise shell, use
+`raven verify --list` to see the plan or `raven verify odin/fx` to check a
+package. Outside that shell, prefix Raven commands with `mise exec --`.
 
-`mise run verify:formal` runs the project plan and prepares the realtime
-module. `mise run test` also runs native tests and failure controls. The
-first TLC check may require Quint to download its checker. See the
-[Raven migration inventory](docs/migration/ravenuse-music-things.md).
+`mise run verify:formal` checks proofs, models, checked-in generated files
+and replays. The realtime models import the checked-in extraction. Run
+`mise run prepare:rt-model` after editing `odin/rt/core`.
+`mise run test` also runs native tests and failure controls. See the
+[Raven migration inventory](docs/migration/ravendone-music-things.md).
 
 ## Build output
 
-For a fresh checkout, `mise run builds:prepare` and tasks that depend on it prepare
-two local links. `.raven` points to `~/.builds/raven/<directory>-<hash>/` and
-`_apalache-out` points to its `_apalache-out` subdirectory. The hash is
-the first 16 hex digits of SHA-256 of the canonical checkout path. Same-name
-clones and worktrees have distinct paths. Switching branches in place
-reuses the same directory. Set `RAVEN_BUILD_ROOT` before the first run to
-choose another parent. The CLI binaries stay in ignored `bin/`.
-Without an explicit storage policy, an existing local `.raven` directory is
-preserved and preparation does not create the paired `_apalache-out` link.
+Raven writes straight to the directory printed by `raven home --create`.
+It defaults to `~/.builds/raven/<directory>-<hash>/`, with a hash of the
+canonical checkout path. Set `RAVEN_BUILD_ROOT` to choose another parent.
+The CLI binaries stay in ignored `bin/`.
 
-The CLI sources follow the pinned Raven submodule. Initialize submodules
-before building. With explicit storage settings, a local output directory
-or a mismatched link stops the build. Compare `raven home` with
-`raven builds path` and stop writers before `mise run builds:migrate`.
-Migration refuses to combine two nonempty output trees.
+While the checkout is idle, run `mise run builds:migrate` to move old
+local output and remove the old `.raven` link via `raven builds unlink`. Migration
+refuses to combine two nonempty output directories.
 
 Use `raven builds run -- PROGRAM [ARG...]` for disposable test output.
 Write temporary files to the child process’s `RAVEN_RUN_DIR`. Raven keeps
@@ -91,21 +83,21 @@ mise run odin build path/to/library -build-mode:shared
 Use `mise run odin run path/to/package` to run a program, or
 `mise run odin -- run path/to/package -- arg1` to pass it an argument.
 Odin removes executables from `run` and `test` after they finish unless you pass
-`-keep-executable`. Raven verification uses `.raven/` for its integration
-outputs and traces.
+`-keep-executable`. Raven writes integration outputs and traces to the directory from `raven home`.
 
 ## From Odin to Quint and Lean
 
 Start with a pure Odin package or an explicit state transition. Use the
 compiler check and inspect the reported arithmetic obligations.
 
-```text
+```sh
+out="$(raven home --create)"
 raven-ir check examples/gate_controller
 raven-ir obligations examples/gate_controller
-raven-ir extract-quint examples/gate_controller -o .raven/gate.qnt
-raven-quint check .raven/gate.qnt
-raven-ir extract-lean examples/gate_controller -o .raven/Gate.lean
-raven-lean olean .raven/Gate.lean
+raven-ir extract-quint examples/gate_controller -o "$out/gate.qnt"
+raven-quint check "$out/gate.qnt"
+raven-ir extract-lean examples/gate_controller -o "$out/Gate.lean"
+raven-lean olean "$out/Gate.lean"
 ```
 
 The extraction is restricted to the supported verification fragment. Keep
@@ -120,12 +112,13 @@ The advanced fragment supports fixed arrays, slices, concrete generic
 instances and restricted mutable borrows. Try the grid example with
 checked indexing and arithmetic.
 
-```text
+```sh
+out="$(raven home --create)"
 raven-ir check --fragment=advanced examples/fixed_arrays
-raven-ir extract-quint --fragment=advanced examples/fixed_arrays -o .raven/grid.qnt
-raven-quint check .raven/grid.qnt
-raven-ir extract-lean --fragment=advanced examples/fixed_arrays -o .raven/Grid.lean
-raven-lean olean .raven/Grid.lean
+raven-ir extract-quint --fragment=advanced examples/fixed_arrays -o "$out/grid.qnt"
+raven-quint check "$out/grid.qnt"
+raven-ir extract-lean --fragment=advanced examples/fixed_arrays -o "$out/Grid.lean"
+raven-lean olean "$out/Grid.lean"
 ```
 
 Quint requires finite bounds for loops and recursion. Check
@@ -137,7 +130,7 @@ outcome and prove the bound separately if the application requires it.
 
 ```text
 raven-quint check specs/counter.qnt
-raven-quint verify specs/counter.qnt --backend tlc --invariant safe
+raven quint verify specs/counter.qnt --invariant safe
 raven-quint simulate specs/counter.qnt safe 10 30 42
 raven-quint test specs/counter.qnt safe 10 30 42
 ```
@@ -153,7 +146,7 @@ names a string field of each ITF state. The first operation must be init.
 Callbacks consume inputs from the current row. The comparator checks the
 independently computed state on every row. Use q.integer for signed 64-bit
 integers including ITF #bigint. Other values are raw Odin JSON unions.
-Set RAVEN_RUNNER to select another runner package. TLC checks the model.
+Set RAVEN_RUNNER to select another runner package. Veil checks every reachable state of the model.
 Replay checks only the sampled executions of the implementation.
 
 ## Lean to Odin
@@ -183,24 +176,25 @@ Initialize the Raven submodule and fetch the pinned Git fixture history before r
 
 ## Audio DSP scope
 
-The Odin DSP package provides audio primitives including an in-place complex FFT and windowed magnitude and octave-band analysis. Prepare FFT plans outside the audio thread and supply processing buffers. Run `mise run test:dsp` for the DSP checks.
+The Odin DSP package provides audio primitives including an in-place complex FFT and windowed magnitude and octave-band analysis. Prepare FFT plans outside the audio thread and supply processing buffers. Run `mise run test:dsp` for the native DSP checks. Proofs and models run in `verify:formal`.
 
 SMB is a separate pitch-shifting port with its own interleaved transform convention and license. Run `mise run test:smb` for its checks.
 
 ### Analyzer verification
 
-Run `mise run --jobs 1 test:analyzer` for the analyzer proof, bounded model
-check, seeded production replays, Rust oracle comparison and consumer checks.
-Command logs are recorded under `.raven/analyzer-gate`; the five-transition
-TLC check covers the compact ring-position model.
+Run `mise run --jobs 1 test:analyzer` for seeded production replays, the
+Rust oracle comparison and consumer checks. `raven verify odin/fx/analyzer`
+runs the proof and checks every reachable state of the compact ring model.
+Find native logs in the `analyzer-gate` directory under Raven home.
 
 ### Utility effects verification
 
 Run `mise run test:fx` to check the public effects and consumer in checked builds
 (also optimized ones with `ODIN_CHECK_RELEASE=1`), compare all eight effects with the archived Rust reference,
-audit the parameter-write Lean proof, and run the bounded Quint model and replay
-controls. Command logs and exit statuses are in `.raven/fx-gate`; replay logs
-are in `.raven/fx-replay-check-runs`. The Lean proof models integer parameter
+audit the named parameter-write theorems and run the replay controls.
+`raven verify odin/fx` checks the proof and the bounded control model. Command logs and exit
+statuses are in `$(raven home)/fx-gate`. Replay logs
+are in `$(raven home)/fx-replay-check-runs`. The Lean proof models integer parameter
 writes and assumes descriptor validity and floating-point substitution. The
 Quint model covers bounded control transitions, not audio processing. Audio
 comparisons allow a small floating-point tolerance; they do not assert bitwise
@@ -211,14 +205,14 @@ processor with a supported kind and sample rate from 8,000 through 96,000 Hz,
 then set controls and process disjoint left and right buffers. Calls must be
 serialized between blocks; bypass passes samples through and freezes history.
 
-Run `mise run --jobs 1 test:eq` for the EQ proof, model, production replay,
+Run `mise run --jobs 1 test:eq` for the EQ production replay,
 consumer checks and Rust audio comparison. The gate reports each command's exit
-status and durable log path under a fresh `.raven/eq-evidence.*` directory.
+status and durable log path under a fresh `$(raven home)/eq-evidence.*` directory.
 Raven removes successful managed scratch by default, retains failed scratch, and
 honors a caller-supplied `RAVEN_KEEP_TEST_SCRATCH` setting. Seeded model runs use
 17 and 41. The Lean proof covers slot indexing; audio and replay checks provide
-separate evidence for runtime behavior.
+separate evidence for runtime behavior. The proof and model run in `verify:formal`.
 
 Run `mise run --jobs 1 test:delay-fx` for the delay package tests, consumer,
-Rust comparison, Lean proof and Quint model and replay checks. Command logs
-and exit statuses are retained under `.raven` in a delay evidence directory.
+Rust comparison and replay checks. The proof and model run in `verify:formal`. Command logs
+and exit statuses are retained in a delay evidence directory under Raven home.

@@ -7,6 +7,8 @@ package rt_core
 // callbacks, slices or floating point appear here. The production packages call
 // these procedures directly, so the extracted Quint/Lean text describes the
 // code that runs.
+// The extraction is checked in at odin/rt/spec/core.qnt and odin/rt/proofs/Core.lean.
+// Renew it with mise run prepare:rt-model.
 //
 // Arithmetic that must not wrap is `@(raven_checked)`: an overflow is a proof
 // obligation. Arithmetic that is intentionally modular is `@(raven_wrap)`.

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import raven_output  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
 
@@ -37,9 +38,8 @@ def exercise(exe, trace, field):
 
 
 def main():
-    # .raven can point at a different volume. Keep paths relative to its link.
-    attempt = Path(tempfile.mkdtemp(prefix="rt-probe.", dir=".raven"))
-    root = Path(".raven") / attempt.name
+
+    root = Path(tempfile.mkdtemp(prefix="rt-probe.", dir=raven_output.output()))
     print(f"Inspect the ITF fixtures in {root}", flush=True)
     probes = []
     for model, field in [("ring", "accepted"), ("scheduler", "cursor")]:

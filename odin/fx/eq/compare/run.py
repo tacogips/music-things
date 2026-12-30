@@ -9,6 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'oracle'))
 from rust_build import build_host
 sys.path.append(str(Path(__file__).resolve().parents[4] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
@@ -21,7 +22,7 @@ def number(value):
     return struct.unpack('>f', bytes.fromhex(value))[0]
 
 
-root = Path(os.environ.get('RAVEN_RUN_DIR', '.raven'))
+root = Path(os.environ.get('RAVEN_RUN_DIR') or raven_output.output())
 root.mkdir(parents=True, exist_ok=True)
 binary = root / 'eq-compare'
 mode = sys.argv[1] if len(sys.argv) > 1 else 'checked'

@@ -10,7 +10,7 @@
 // Loop wrapping, trainer steps and loop activation call the extracted
 // rt_core decisions and record fault flags (`safe` requires no fault).
 module transport {
-  import rt_core as rc from "../../../.raven/rt/core"
+  import rt_core as rc from "./core"
 
   val MAX_STEPS = 32
   val QUEUE_CAP = 4

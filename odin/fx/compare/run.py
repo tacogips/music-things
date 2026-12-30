@@ -9,10 +9,11 @@ import sys
 sys.path.insert(0, 'odin/fx/oracle')
 from rust_build import build_host
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
-root = Path(os.environ.get('RAVEN_RUN_DIR', '.raven'))
+root = Path(os.environ.get('RAVEN_RUN_DIR') or raven_output.output())
 root.mkdir(parents=True, exist_ok=True)
 binary = root / 'fx-compare'
 mode = sys.argv[1] if len(sys.argv) > 1 else 'checked'

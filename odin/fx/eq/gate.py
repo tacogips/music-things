@@ -7,17 +7,14 @@ import subprocess
 import sys
 import tempfile
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
-from quint_server import tlc_endpoint  # noqa: E402
 
 os.chdir(Path(__file__).resolve().parents[3])
 work = Path(os.environ['RAVEN_RUN_DIR'])
-home_output = subprocess.check_output(['.raven/raven', 'home'], text=True).strip()
-if not home_output:
-    raise RuntimeError('Raven home is empty')
-home = Path(home_output).resolve(strict=True)
-if not home.is_dir() or home != Path('.raven').resolve(strict=True) or work.resolve(strict=True).parent != home:
+home = raven_output.output().resolve(strict=True)
+if work.resolve(strict=True).parent != home:
     raise RuntimeError('Raven home does not match the managed run parent')
 evidence = Path(tempfile.mkdtemp(prefix='eq-evidence.', dir=home))
 failures = []
@@ -34,16 +31,13 @@ def run(name, args, expected=0, diagnostic=None):
             code = 127
         print('\nexit:', code, file=stream)
     text = log.read_text()
-    print(f'{name}: exit {code}, .raven/{evidence.name}/{log.name}', flush=True)
+    print(f'{name}: exit {code}, {log}', flush=True)
     if code != expected or (diagnostic and diagnostic not in text):
         failures.append(name)
     return code
 
 model = 'odin/fx/eq/control.qnt'
 quint = ['mise', 'exec', '--', 'quint']
-run('proof', ['.raven/raven', 'lean', 'prove', 'odin/fx/eq/proofs/Slots.lean'])
-run('quint-check', quint + ['typecheck', model])
-run('tlc', quint + ['verify', model, '--backend', 'tlc', '--invariant', 'safe', '--max-steps', '4', '--server-endpoint=' + tlc_endpoint()])
 traces = []
 for name in ('dispatch', 'allKinds'):
     path = work / (name + '.itf.json')

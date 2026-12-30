@@ -4,7 +4,7 @@ Use AGENTS.md, odin-coding, odin-package-design, raven-lean and raven-quint.
 Start at 4f8cb7b. Inspect fd3d57a20411a9884e01310d8dfc867d1c63ee2f
 crates/pitch/src/smb.rs, tests/smb_{parity,no_alloc}.rs, tests/common,
 tools/pitch-harness/smb and impl-plans/completed/behringer-oss-ports-17a-pitch-smb.md.
-The crate is also staged under .raven/port-reference. Read odin/pitch and
+The crate is also staged under $(raven home)/port-reference. Read odin/pitch and
 odin/rt designs for ownership conventions. Only write under odin/smb.
 Use the configured hashed build root and Raven home for scratch and evidence.
 Never change workflows, fixtures, dependencies or Git state. No network.

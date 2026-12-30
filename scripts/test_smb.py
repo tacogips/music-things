@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / '.riela/workflows/smb-shift'))
 import verify
 import check_modes
+import raven_output
 
 
 def check_log(path, identity, terminal):
@@ -38,7 +39,7 @@ def main():
     os.environ['TMPDIR'] = str(scratch)
     os.environ['RAVEN_LEAN_OLEAN'] = str(private / 'olean')
     tempfile.tempdir = str(scratch)
-    fd, name = tempfile.mkstemp(dir=Path('.raven').resolve(strict=True), prefix='smb-routine.', suffix='.log')
+    fd, name = tempfile.mkstemp(dir=raven_output.output(), prefix='smb-routine.', suffix='.log')
     path = Path(name)
     print('SMB evidence:', path, flush=True)
     identity = os.fstat(fd)

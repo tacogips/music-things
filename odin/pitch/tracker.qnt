@@ -13,7 +13,7 @@ module tracker {
   var emitted: int
   var starts: List[int]
 
-  // TLC requires separate initial and transition assignments.
+  // The model checker requires separate initial and transition assignments.
   action init : bool = all {
     op' = "init", n' = 0, total' = 0, cursor' = 0, filled' = 0,
     remaining' = w, emitted' = 0, starts' = List()

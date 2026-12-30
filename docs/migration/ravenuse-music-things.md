@@ -1,8 +1,8 @@
 # Native Raven project verification
 
 The pinned submodule provides the bootstrap binary. `mise run builds:prepare`
-compiles it in `bin/`, prepares output storage with `raven builds prepare`, and
-uses `raven init` to install the project’s Quint support package. Existing
+compiles it in `bin/` and uses `raven init` to prepare the output directory and
+install the project’s Quint support package. Existing
 checkouts can remove the old compatibility symlinks to the pinned submodule
 before running init. Raven’s embedded support supplies IR and the Lean runtime.
 The project’s replay packages share one `quint-odin` import.
@@ -21,7 +21,7 @@ entry points, because people and scripts call them. None is a second check list.
 | --- | --- | --- |
 | `verify` | `verify:formal` | `model`, `check` and `replay` for `specs/counter.qnt`; `test` still runs the native Lean example with `raven lean run`. |
 | `prove` | `raven verify proofs/Verified.lean` | `proof proofs/Verified.lean`, `bindings lean-odin/lean.odin` |
-| `model` | `raven verify specs/counter.qnt` | `check specs/counter.qnt (--backend tlc)` |
+| `model` | `raven verify specs/counter.qnt` | `check specs/counter.qnt (veil)` |
 | `replay` | `raven verify replay` | `model specs/counter.qnt`, `build replay`, `replay replay (specs/counter.qnt)` |
 | `verify:lean FILE` | `raven lean prove FILE` | `proof` for a file in the project; the argument may also be a proof that discovery does not find. |
 | `raven:checkout` | `git submodule update --init -- vendor/raven` | none, it is setup; the links it made are replaced by `raven init` (`setup quint-odin`). |
@@ -33,8 +33,8 @@ still works with one `mise run` command, as before.
 checked-in replay adapters, standalone package proofs, models and native ITF
 runners. Mixed native gates retain their seeded fixtures, bounded checker
 profiles, custom replay protocols, ABI integration, exported oracles and
-negative controls. The RT fragments need generated definitions and are
-checked by their existing RT verification commands. The core and advanced
+negative controls. Raven checks the freshness of the checked-in RT extractions
+and proves the two contracts that import the Lean definitions. The core and advanced
 IR smoke extractions stay in `test` because they have no checked-in outputs
 for discovery to find.
 

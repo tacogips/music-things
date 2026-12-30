@@ -1,7 +1,6 @@
 [tools]
 python = "3.13.18"
 odin = "dev-2026-12"
-java = "temurin-21.0.13.1+2.0.LTS"
 
 [tools."github:quint-co/quint"]
 version = "0.35.0"
@@ -69,24 +68,28 @@ usage = 'arg "[file]" help="Lean proof file" default="proofs/Verified.lean"'
 run = 'bin/raven lean prove "$usage_file"'
 
 [tasks."verify:formal"]
-description = "Discover and run the project's Raven formal checks"
-depends = ["prepare:rt-model"]
+description = "Check every model, proof, generated file and replay; raven veil install once per machine"
+depends = ["builds:prepare"]
 run = "bin/raven verify --jobs 2"
+
 
 [tasks.test]
 depends = ["builds:prepare", "build:cli", "verify:formal", "verify:rt-core", "test:rt-native", "test:pitch", "test:smb", "test:dsp", "test:analyzer", "test:fx", "test:eq", "test:delay-fx", "verify:check-modes"]
-run = [
-  "bin/raven lean run",
-  "python tests/negative.py",
-  "bin/raven-ir extract-quint examples/gate_controller -o .raven/gate.qnt",
-  "bin/raven-quint check .raven/gate.qnt",
-  "bin/raven-ir extract-lean examples/gate_controller -o .raven/Gate.lean",
-  "bin/raven-lean olean .raven/Gate.lean",
-  "bin/raven-ir extract-quint --fragment=advanced examples/fixed_arrays -o .raven/grid.qnt",
-  "bin/raven-quint check .raven/grid.qnt",
-  "bin/raven-ir extract-lean --fragment=advanced examples/fixed_arrays -o .raven/Grid.lean",
-  "bin/raven-lean olean .raven/Grid.lean",
-]
+run = '''
+set -eu
+out="$(bin/raven home --create)"
+bin/raven lean run
+python tests/negative.py
+bin/raven-ir extract-quint examples/gate_controller -o "$out/gate.qnt"
+bin/raven-quint check "$out/gate.qnt"
+bin/raven-ir extract-lean examples/gate_controller -o "$out/Gate.lean"
+bin/raven-lean olean "$out/Gate.lean"
+bin/raven-ir extract-quint --fragment=advanced examples/fixed_arrays -o "$out/grid.qnt"
+bin/raven-quint check "$out/grid.qnt"
+bin/raven-ir extract-lean --fragment=advanced examples/fixed_arrays -o "$out/Grid.lean"
+bin/raven-lean olean "$out/Grid.lean"
+'''
+
 
 [tasks."test:itf"]
 depends = ["builds:prepare"]
@@ -130,35 +133,36 @@ run = [
 [tasks."builds:prepare"]
 depends = ["build:raven"]
 description = "Prepare Raven output storage and install project support files"
-run = ["bin/raven builds prepare --project .", "bin/raven init"]
+run = "bin/raven init"
 
 [tasks."builds:migrate"]
 depends = ["build:raven"]
-description = "Move existing local scratch directories to per-checkout storage while idle"
-run = "bin/raven builds migrate --project ."
+description = "Move an old local output directory to Raven's and remove the old links, while idle"
+run = ["bin/raven builds migrate --project .", "bin/raven builds unlink --project ."]
 
 [tasks."build:cli"]
 description = "Build the pinned Raven CLI and prepare project support"
 depends = ["builds:prepare"]
 
 [tasks."build:ir"]
-description = "Build the IR worker .raven/raven-ir when ir/ changed (content fingerprint)"
+description = "Build the IR worker when ir/ changed (content fingerprint)"
 depends = ["builds:prepare"]
 run = "bin/raven ir build-worker"
 
 [tasks."build:port-raven"]
-description = "Build the pinned Raven CLI used for the application port"
-depends = ["builds:prepare"]
-run = ["odin check vendor/raven/cli -vet", "odin build vendor/raven/cli -o:none -out:.raven/raven"]
+description = "Former name of build:cli"
+depends = ["build:cli"]
+
 
 [tasks."port:reference"]
 description = "Restore the read-only Rust reference sources for the migration workflow"
 depends = ["builds:prepare"]
 run = '''
 set -eu
-mkdir -p .raven/port-reference
-git archive --format=tar --output=.raven/port-reference/source.tar fd3d57a20411a9884e01310d8dfc867d1c63ee2f crates/rt crates/pitch
-tar -xf .raven/port-reference/source.tar -C .raven/port-reference
+out="$(bin/raven home --create)"
+mkdir -p "$out/port-reference"
+git archive --format=tar --output="$out/port-reference/source.tar" fd3d57a20411a9884e01310d8dfc867d1c63ee2f crates/rt crates/pitch
+tar -xf "$out/port-reference/source.tar" -C "$out/port-reference"
 '''
 
 [tasks."test:rt-reference"]
@@ -167,9 +171,10 @@ depends = ["port:reference"]
 tools = { rust = "1.83.0" }
 run = '''
 set -eu
-d=$(mktemp -d .raven/rt-reference.XXXXXXXX)
+out="$(bin/raven home --create)"
+d=$(mktemp -d "$out/rt-reference.XXXXXXXX")
 trap 'rm -rf "$d"' EXIT
-rustc --edition=2021 --crate-name reference --crate-type lib .raven/port-reference/crates/rt/src/lib.rs -o "$d/libreference.rlib"
+rustc --edition=2021 --crate-name reference --crate-type lib "$out/port-reference/crates/rt/src/lib.rs" -o "$d/libreference.rlib"
 rustc --edition=2021 tests/rt_schedule/reference.rs --extern reference="$d/libreference.rlib" -o "$d/reference"
 flag=$(python3 -B scripts/odin_flags.py) || exit 2
 odin build tests/rt_schedule -custom-attribute:raven_checked,raven_wrap $flag -out:"$d/native"
@@ -177,40 +182,27 @@ python tests/rt_schedule/compare.py "$d"
 '''
 
 [tasks."prepare:rt-model"]
-description = "Generate the shared IR module imported by the realtime Quint models"
-depends = ["build:port-raven"]
+description = "Renew the checked-in extraction of odin/rt/core"
+depends = ["build:cli"]
 run = [
-  "mkdir -p .raven/rt",
-  ".raven/raven ir extract-quint odin/rt/core -o .raven/rt/core.qnt",
+  "bin/raven ir extract-quint odin/rt/core -o odin/rt/spec/core.qnt",
+  "bin/raven ir extract-lean odin/rt/core -o odin/rt/proofs/Core.lean",
 ]
 
-[tasks."verify:rt-core"]
-description = "Check the extracted realtime decisions against the pinned Raven toolchain"
-depends = ["build:port-raven"]
-shell = ".raven/raven builds run -- sh -e -c"
-run = '''
-set -eu
-d="$RAVEN_RUN_DIR"
 
-p=odin/rt/core
-r=.raven/raven
-$r ir check "$p"
-$r ir obligations "$p"
-$r ir extract-quint "$p" -o "$d/core.qnt"
-$r ir check-quint "$p" "$d/core.qnt"
-$r quint check "$d/core.qnt"
-$r ir extract-lean "$p" -o "$d/Core.lean"
-$r ir check-lean "$p" "$d/Core.lean"
-$r lean olean "$d/Core.lean"
-cat "$d/Core.lean" tests/rt_schedule/Bounds.lean > "$d/Checked.lean"
-$r lean prove "$d/Checked.lean"
-'''
+[tasks."verify:rt-core"]
+description = "Check that the realtime decisions stay extractable and list their obligations"
+depends = ["build:cli"]
+run = ["bin/raven ir check odin/rt/core", "bin/raven ir obligations odin/rt/core"]
+
 
 [tasks."test:rt-native"]
 depends = ["builds:prepare"]
 run = '''
+set -eu
+out="$(bin/raven home --create)"
 flag=$(python3 -B scripts/odin_flags.py) || exit 2
-odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true $flag -out:.raven/rt-native
+odin test odin/rt -custom-attribute:raven_checked,raven_wrap -define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true $flag -out:"$out/rt-native"
 '''
 
 [tasks."test:pitch"]
@@ -221,42 +213,43 @@ run = "python -B odin/pitch/check.py"
 [tasks."test:smb"]
 depends = ["build:port-raven"]
 description = "Prove and check the SMB package and native oracle"
-run = ".raven/raven builds run -- python -B scripts/test_smb.py"
+run = "bin/raven builds run -- python -B scripts/test_smb.py"
 
 [tasks."test:dsp"]
 tools = { rust = "1.83.0" }
 description = "Check shared DSP primitives"
 depends = ["build:port-raven"]
-run = ".raven/raven builds run -- python -B odin/dsp/check.py"
+run = "bin/raven builds run -- python -B odin/dsp/check.py"
 
 [tasks."test:analyzer"]
 description = "Check analyzer proofs, model and native consumers"
 depends = ["build:port-raven"]
-run = ".raven/raven builds run -- python -B odin/fx/analyzer/gate.py"
+run = "bin/raven builds run -- python -B odin/fx/analyzer/gate.py"
 
 [tasks."test:fx"]
 description = "Check utility effects against proofs, models and the Rust reference"
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
-run = ".raven/raven builds run -- python -B odin/fx/check.py"
+run = "bin/raven builds run -- python -B odin/fx/check.py"
 
 [tasks."test:eq"]
 description = "Check the prepared stereo equalizer"
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
-run = ".raven/raven builds run -- python -B odin/fx/eq/gate.py"
+run = "bin/raven builds run -- python -B odin/fx/eq/gate.py"
 
 [tasks."test:delay-fx"]
 description = "Check prepared stereo delay against its model, proof and Rust oracle"
 depends = ["build:port-raven"]
 tools = { rust = "1.83.0" }
-run = ".raven/raven builds run -- python -B odin/fx/delay/gate.py"
+run = "bin/raven builds run -- python -B odin/fx/delay/gate.py"
 
 [tasks."verify:check-modes"]
 description = "Check that only the release setting compiles optimized checks, with rejected controls"
 run = [
-  "python3 -B tests/check_modes/test_check.py",
-  "python3 -B tests/check_modes/check.py",
+  "python -B tests/check_modes/test_check.py",
+  "python -B tests/check_modes/check.py",
+  "if git grep -nE '[.]raven/' -- '*.odin' '*.qnt' '*.lean' '*.py' '*.sh' mise.toml ':!vendor' ':!.agents' ':!.riela/workflows/smb-shift/evidence.py' ':!tests/check_modes/check.py'; then echo 'use the directory that raven home prints' >&2; exit 1; fi",
 ]
 
 [tasks."test:release"]

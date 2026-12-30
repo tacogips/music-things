@@ -11,7 +11,7 @@
 // `safe` requires no fault alongside the independent interval invariants.
 // Mutating event_due in the extracted core breaks complete_ok here.
 module scheduler {
-  import rt_core as rc from "../../../.raven/rt/core"
+  import rt_core as rc from "./core"
 
   val MAX_STEPS = 32
 

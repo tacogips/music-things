@@ -1,8 +1,9 @@
+import odin.rt.proofs.Core
+import tests.rt_schedule.Bounds
+
 -- Lean contracts over the Raven-IR extraction of odin/rt/core/decisions.odin.
 --
--- Unlike the standalone models in this directory, this file is appended to the
--- extracted `.raven/rt/Core.lean` (see odin/rt/check.py: `core_bridge`), so each
--- theorem is about the extracted text of the code that runs.  All 28 extracted
+-- The checked-in Core.lean describes the code that runs. All 28 extracted
 -- RtCore procedures are covered: functional contracts for the pure procedures
 -- and, for the 12 checked `Option`-returning procedures, exact `some`/`none`
 -- characterizations (no-fault under the stated precondition, fault exactly

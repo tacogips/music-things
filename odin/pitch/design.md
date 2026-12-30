@@ -2,7 +2,7 @@
 
 Target Odin dev-2026-12. The reference throughout is
 `fd3d57a20411a9884e01310d8dfc867d1c63ee2f:crates/pitch`, read from
-`.raven/port-reference`. The two consumers in tests/dywa_parity.rs are
+`$(raven home)/port-reference`. The two consumers in tests/dywa_parity.rs are
 an ordered offline window loop and a variable-block audio stream. Both
 need a single history of decisions in frame order. Keep one headless
 `pitch` package with private analysis helpers and contiguous scratch.

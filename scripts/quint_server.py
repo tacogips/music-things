@@ -1,4 +1,4 @@
-"""Private server ports for Quint model checks, so that parallel checks never share one."""
+"""Legacy TLC endpoint selection, retained for the endpoint regression test."""
 import socket
 
 

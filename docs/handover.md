@@ -4,6 +4,8 @@
 commit is `e45cd67`. Resume only when the migration is reopened. No work
 has been queued for a subsequent effect family.
 
+Run `mise run verify:formal` for the current project proofs, models, generated outputs and replays.
+
 ## Implementation map
 
 | Commit or package | Delivered behavior | Check with mise |

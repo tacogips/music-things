@@ -14,17 +14,18 @@ class Routing(unittest.TestCase):
     def test_routing_check_failure_stops_before_proof(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            (root / '.raven').mkdir()
+            (root / 'out').mkdir()
             private = root / 'run'
             private.mkdir()
             original = Path.cwd()
             try:
-                with patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
+                with patch.object(routine.raven_output, 'output', return_value=root / 'out'), \
+                     patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
                      patch.object(routine.verify, 'run', side_effect=ValueError('routing failed')), \
                      patch.object(routine.verify, 'verify') as phases:
                     self.assertEqual(routine.main(), 1)
                     phases.assert_not_called()
-                self.assertTrue(next((root / '.raven').glob('*.log')).read_text().endswith('FAIL exit 1\n'))
+                self.assertTrue(next((root / 'out').glob('*.log')).read_text().endswith('FAIL exit 1\n'))
             finally:
                 os.chdir(original)
                 tempfile.tempdir = None
@@ -32,12 +33,13 @@ class Routing(unittest.TestCase):
     def exercise_phases(self, results, snapshots):
         with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as directory:
             root = Path(directory).resolve()
-            (root / '.raven').mkdir()
+            (root / 'out').mkdir()
             private = root / 'run'
             private.mkdir()
             original = Path.cwd()
             try:
-                with patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
+                with patch.object(routine.raven_output, 'output', return_value=root / 'out'), \
+                     patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
                      patch.object(routine.verify, 'run'), patch.object(routine.verify, 'contract', return_value={}), \
                      patch.object(routine.verify, 'routine_snapshot', side_effect=snapshots), \
                      patch.object(routine.verify, 'verify', side_effect=results) as phases:
@@ -66,7 +68,7 @@ class Routing(unittest.TestCase):
         import json
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            (root / '.raven').mkdir()
+            (root / 'out').mkdir()
             private = root / 'run'
             private.mkdir()
             snapshot = {'impl-plans/music-smb-live/design.md': 'changed'}
@@ -77,12 +79,13 @@ class Routing(unittest.TestCase):
                 self.assertEqual(Path(os.environ['TMPDIR']), private / 'tmp')
                 self.assertEqual(Path(os.environ['RAVEN_LEAN_OLEAN']), private / 'olean')
             try:
-                with patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
+                with patch.object(routine.raven_output, 'output', return_value=root / 'out'), \
+                     patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
                      patch.object(routine.verify, 'run'), patch.object(routine.verify, 'contract', return_value={}), \
                      patch.object(routine.verify, 'routine_snapshot', return_value=snapshot), \
                      patch.object(routine.verify, 'verify', side_effect=phase):
                     self.assertEqual(routine.main(), 0)
-                logs = list((root / '.raven').glob('smb-routine.*.log'))
+                logs = list((root / 'out').glob('smb-routine.*.log'))
                 self.assertEqual(len(logs), 1)
                 digest = hashlib.sha256(json.dumps(snapshot, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
                 self.assertIn('snapshot sha256 ' + digest, logs[0].read_text())
@@ -93,13 +96,14 @@ class Routing(unittest.TestCase):
     def test_real_snapshot_changes_emitted_digest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            (root / '.raven').mkdir()
+            (root / 'out').mkdir()
             design = root / 'impl-plans/music-smb-live/design.md'
             design.parent.mkdir(parents=True)
             original = Path.cwd()
             digests = []
             try:
-                with patch.object(routine, 'ROOT', root), patch.object(routine.verify, 'ROOT', root), \
+                with patch.object(routine.raven_output, 'output', return_value=root / 'out'), \
+                     patch.object(routine, 'ROOT', root), patch.object(routine.verify, 'ROOT', root), \
                      patch.object(routine.verify, 'ROUTINE_INPUTS', ('impl-plans/music-smb-live/design.md',)), \
                      patch.object(routine.verify, 'run'), patch.object(routine.verify, 'contract', return_value={}), \
                      patch.object(routine.verify, 'verify', return_value=None):
@@ -109,7 +113,7 @@ class Routing(unittest.TestCase):
                         private.mkdir()
                         with patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}):
                             self.assertEqual(routine.main(), 0)
-                        logs = sorted((root / '.raven').glob('smb-routine.*.log'), key=lambda p: p.stat().st_mtime_ns)
+                        logs = sorted((root / 'out').glob('smb-routine.*.log'), key=lambda p: p.stat().st_mtime_ns)
                         digests.append(next(line for line in logs[-1].read_text().splitlines() if line.startswith('snapshot sha256 ')))
                 self.assertNotEqual(*digests)
             finally:
@@ -131,17 +135,18 @@ class Routing(unittest.TestCase):
             return BrokenClose(stream) if path.name == 'commands.log' else stream
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory).resolve()
-            (root / '.raven').mkdir()
+            (root / 'out').mkdir()
             private = root / 'run'
             private.mkdir()
             original = Path.cwd()
             try:
-                with patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
+                with patch.object(routine.raven_output, 'output', return_value=root / 'out'), \
+                     patch.object(routine, 'ROOT', root), patch.dict(os.environ, {'RAVEN_RUN_DIR': str(private)}), \
                      patch.object(Path, 'open', open_file), patch.object(routine.verify, 'run'), \
                      patch.object(routine.verify, 'contract', return_value={}), \
                      patch.object(routine.verify, 'routine_snapshot', return_value={}), patch.object(routine.verify, 'verify', return_value=None):
                     self.assertEqual(routine.main(), 1)
-                self.assertTrue(next((root / '.raven').glob('*.log')).read_text().endswith('FAIL exit 1\n'))
+                self.assertTrue(next((root / 'out').glob('*.log')).read_text().endswith('FAIL exit 1\n'))
             finally:
                 os.chdir(original)
                 tempfile.tempdir = None

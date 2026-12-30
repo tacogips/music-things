@@ -77,7 +77,7 @@ class Admission(unittest.TestCase):
         command = run.call_args_list[0].args[1]
         work = self.root / 'proof-work'
         self.assertEqual(command[:6], ['sh', '-e', '-c', 'cd "$1"; shift; exec "$@"', 'sh', str(work)])
-        self.assertEqual(command[6:], [str(self.root / '.raven/raven'), 'lean', 'prove',
+        self.assertEqual(command[6:], [str(self.root / 'bin/raven'), 'lean', 'prove',
                                        verify.PKG + '/' + verify.DESIGN[1]])
         self.assertEqual(run.call_args_list[0].kwargs['RAVEN_BUILD_ROOT'], str(self.root))
         self.assertTrue((work / 'odin').is_symlink())

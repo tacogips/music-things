@@ -2,7 +2,7 @@
 // source: the FIFO list `model` is the specification, `slots`/`w`/`r` mirror the
 // production counters and slot storage.  Bulk transfer counts, slot selection
 // and first-chunk fault flags call the extracted rt_core decisions (see
-// .raven/rt/core.qnt); `safe` requires no fault alongside the FIFO invariants.
+// odin/rt/spec/core.qnt); `safe` requires no fault alongside the FIFO invariants.
 //
 // Bounds: capacity 4, counters modulo 32 and seeded near rollover. The native
 // ring uses modulo 2^64 with capacity <= 2^62; the equivalence of wrapped
@@ -12,7 +12,7 @@
 // driver maps seeds >= 28 to production counters near 2^64 so seeded traces
 // cross the real u64 rollover while counters compared modulo 32 agree.
 module ring {
-  import rt_core as rc from "../../../.raven/rt/core"
+  import rt_core as rc from "./core"
 
   val CAP = 4
   val MOD = 32

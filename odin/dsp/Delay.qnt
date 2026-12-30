@@ -86,7 +86,7 @@ module Delay {
     nondet oldest = oneOf(Set(true, false))
     any { carve(x, limit), write(which, limit, x), tap(which, oldest, limit) }
   }
-  // Finite TLC scope: fixed writes, taps, and carving sizes; repetition reaches exhaustion.
+  // Finite model checker scope: fixed writes, taps, and carving sizes; repetition reaches exhaustion.
   action boundedStep = any {
     write(0, 6, 1), write(1, 6, 1), write(1, 4, 1),
     tap(0, false, 6), tap(0, true, 6),

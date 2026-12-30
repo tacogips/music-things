@@ -6,6 +6,10 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import sys
+
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+import raven_output  # noqa: E402
 
 REVISION = 'fd3d57a20411a9884e01310d8dfc867d1c63ee2f'
 MODULES = {
@@ -16,7 +20,7 @@ MODULES = {
 }
 
 def build_host():
-    root = Path(os.environ.get('RAVEN_RUN_DIR', '.raven'))
+    root = Path(os.environ.get('RAVEN_RUN_DIR') or raven_output.output())
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='utility-rust-', dir=root)).resolve()
     log_path = work / 'build.log'

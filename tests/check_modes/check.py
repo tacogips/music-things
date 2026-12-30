@@ -20,14 +20,14 @@ VARIABLE = "ODIN_CHECK_RELEASE"
 HELPER = "scripts/check_modes.py"
 SKIP = ("vendor/", ".agents/", ".raven/", "tests/check_modes/")
 # These build the Raven tools themselves, not a check.
-EXEMPT_TASKS = ("build:cli", "build:port-raven")
+EXEMPT_TASKS = ("build:cli",)
 RELEASE_TASK = {"env": {VARIABLE: "1"}, "run": "mise run test"}
 OPTIMIZED = re.compile(r"-o:(speed|size|aggressive)")
 ODIN = re.compile(r"(?<![\w-])odin +(build|test|run)(?![\w-])")
 CALL = re.compile(r"(check_modes|odin_flags)\.py")
 CHECKED_CALL = re.compile(r"\w+=\$\(python3 -B scripts/(check_modes|odin_flags)\.py[^()\n]*\) \|\| exit 2")
 # Below these the scan missed part of the tree.
-FLOORS = {"tasks": 25, "python odin commands": 40, "mise odin commands": 4, "helper users": 15}
+FLOORS = {"tasks": 25, "python odin commands": 40, "mise odin commands": 3, "helper users": 15}
 
 
 def files(root):

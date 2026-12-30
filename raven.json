@@ -1,12 +1,23 @@
 {
   "version": 1,
   "models": {
+    "odin/dsp/Delay.qnt": [{}, {"step": "boundedStep", "samples": 1, "verify": ["safe"]}],
+    "odin/dsp/FFT.qnt": {"verify": ["safe"]},
+    "odin/dsp/Follower.qnt": {"verify": ["safe"]},
     "odin/fx/analyzer/machine.qnt": {"step": "advance", "invariant": "invariant", "steps": 40},
-    "odin/fx/analyzer/ring_bounds.qnt": {"step": "advance", "invariant": "invariant", "verify": ["--backend", "tlc", "--max-steps", "5"]},
-    "odin/fx/dispatch.qnt": {"invariant": "invariant"},
-    "specs/counter.qnt": {"samples": 10, "steps": 30, "traces": 10, "seed": 42, "verify": ["--backend", "tlc"]},
+    "odin/fx/analyzer/ring_bounds.qnt": {"step": "advance", "verify": ["invariant"]},
+    "odin/fx/delay/control.qnt": {"verify": ["safe"]},
+    "odin/fx/dispatch.qnt": [{"invariant": "invariant"}, {"step": "controlStep", "samples": 1, "verify": ["invariant"]}],
+    "odin/fx/eq/control.qnt": {"verify": ["safe"]},
+    "odin/pitch/tracker.qnt": {"verify": ["safe"]},
+    "odin/rt/spec/clock.qnt": {"refute": ["witness_never_seg2", "witness_never_sampled_back", "witness_trainer_not_clamped", "witness_never_wraps", "witness_never_halved"]},
+    "odin/rt/spec/ring.qnt": {"refute": ["witness_not_full", "witness_not_rejected", "witness_no_rollover", "witness_never_pops_bulk", "witness_never_producer_closes", "witness_never_consumer_closes", "witness_never_drains", "witness_never_discards"]},
+    "odin/rt/spec/scheduler.qnt": {"verify": ["safe"], "refute": ["witness_no_ties", "witness_never_zero_block", "witness_never_finished", "witness_never_seek_back"]},
+    "odin/rt/spec/transport.qnt": {"refute": ["witness_never_wraps", "witness_never_pauses", "witness_no_carry_seek", "witness_no_release_all_seek", "witness_trainer_not_clamped", "witness_cursor_never_full", "witness_queue_never_full", "witness_no_tie_dispatch", "witness_never_pending"]},
+    "odin/smb/stream.qnt": {"verify": ["safe"]},
+    "specs/counter.qnt": {"samples": 10, "steps": 30, "traces": 10, "seed": 42, "verify": ["safe"]},
     "specs/itf_showcase.qnt": {"step": "step_", "invariant": "bounded", "samples": 8, "traces": 8, "steps": 5, "seed": 11},
-    "specs/kv_lease.qnt": {"verify": ["--backend", "tlc"]}
+    "specs/kv_lease.qnt": {"verify": ["safe"]}
   },
   "replays": {
     "odin/dsp/fft_replay": {"models": ["odin/dsp/FFT.qnt"]},
@@ -19,9 +30,5 @@
   "traces": {
     "tests/regression/counter_cap_mutant.itf.json": "examples/counter_declarative",
     "tests/regression/kv_keep_expired_mutant.itf.json": "examples/kv_lease"
-  },
-  "skip": {
-    "odin/rt/proofs/CoreBridge.lean": "Proved with the generated RT definitions by odin/rt/check.py.",
-    "tests/rt_schedule/Bounds.lean": "Proved with the generated RT definitions by mise run verify:rt-core."
   }
 }

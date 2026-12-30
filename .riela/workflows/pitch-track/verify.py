@@ -6,21 +6,22 @@ import os
 import sys
 import subprocess
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+from raven_workflow import prepare_raven  # noqa: E402
 import check_modes  # noqa: E402
 
 root = Path(__file__).resolve().parents[3]
 os.chdir(root)
 reference = "fd3d57a20411a9884e01310d8dfc867d1c63ee2f"
+base, bootstrap = prepare_raven()
 commands = [
-    ["run", "build:port-raven"],
-    ["exec", "--", ".raven/raven", "lean", "prove", "odin/pitch/Tracker.lean"],
-    ["exec", "--", ".raven/raven", "quint", "check", "odin/pitch/tracker.qnt"],
+    ["exec", "--", "bin/raven", "lean", "prove", "odin/pitch/Tracker.lean"],
+    ["exec", "--", "bin/raven", "quint", "check", "odin/pitch/tracker.qnt"],
     ["exec", "--", "quint", "test", "odin/pitch/tracker.qnt", "--backend=rust", "--seed=41", "--match=Test$"],
     ["exec", "--", "quint", "run", "odin/pitch/tracker.qnt", "--backend=rust", "--seed=41",
      "--max-samples=500", "--max-steps=60", "--invariant=safe", "--verbosity=1"],
     *[["exec", "--", "odin", "test", "odin/pitch", "-vet", "-o:" + mode,
        "-define:ODIN_TEST_TRACK_MEMORY=true", "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true",
-       "-out:.raven/pitch-" + mode] for mode in check_modes.modes()],
+       f"-out:{base}/pitch-{mode}"] for mode in check_modes.modes()],
     ["exec", "--", "python", "-B", "odin/pitch/check.py"],
     ["run", "test"],
 ]
@@ -32,7 +33,7 @@ def verify_files():
     if not names:
         raise ValueError("missing reference")
     for name in names:
-        path = root / ".raven/port-reference" / name
+        path = base / "port-reference" / name
         if path.is_symlink() or path.read_bytes() != subprocess.check_output(["git", "show", reference + ":" + name]):
             raise ValueError("modified reference " + name)
     return {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -40,8 +41,9 @@ def verify_files():
 
 
 passed = False
-log = Path(".raven/pitch-check.log")
+log = base / "pitch-check.log"
 with log.open("w") as out:
+    print(bootstrap, file=out)
     try:
         before = verify_files()
         for args in commands:

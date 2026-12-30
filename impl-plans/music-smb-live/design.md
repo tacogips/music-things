@@ -1,7 +1,7 @@
 # Routine SMB verification
 
 Add `test:smb` to root `test`. Give it the existing `build:port-raven`
-dependency and one foreground command, `.raven/raven builds run -- python -B
+dependency and one foreground command, `bin/raven builds run -- python -B
 scripts/test_smb.py`. Preserve `builds:prepare`, `build:port-raven`, and the
 approved bridge, CLI links, submodule, and `verify:rt-core` integration.
 Raven owns the private run and cleanup. The outer Riela command gate owns

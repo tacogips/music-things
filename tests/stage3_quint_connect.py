@@ -9,7 +9,6 @@ import sys
 from pathlib import Path
 
 from _port_base_common import (
-    SKIP_MODEL_CHECK,
     Harness,
     PLAIN,
     TestFailure,
@@ -63,13 +62,6 @@ def run() -> None:
             h.expect_failure(pattern, [QUINT, "codegen", h.path(name)])
         if Path(h.path("kw_types.gen.odin")).exists() or Path(h.path("pa_types.gen.odin")).exists():
             raise TestFailure("failed codegen left generated files behind")
-
-        print("== model checking (TLC) ==", flush=True)
-        if SKIP_MODEL_CHECK:
-            print("SKIPPED (RAVEN_PY_SKIP_MODEL_CHECK=1)", flush=True)
-        else:
-            h.run([QUINT, "verify", "specs/counter.qnt", "--backend", "tlc", "--invariant", "safe"])
-            h.run([QUINT, "verify", "specs/kv_lease.qnt", "--backend", "tlc", "--invariant", "safe"])
 
         print("== build runners ==", flush=True)
         counter = h.path("counter_declarative")

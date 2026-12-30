@@ -5,13 +5,13 @@ from pathlib import Path
 import subprocess
 import sys
 sys.path.append(str(Path(__file__).resolve().parents[3] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
-from quint_server import tlc_endpoint  # noqa: E402
 
 root = Path(__file__).resolve().parents[3]
 os.chdir(root)
-out = Path('.raven/analyzer-gate')
+out = raven_output.output() / 'analyzer-gate'
 out.mkdir(parents=True, exist_ok=True)
 work = Path(os.environ['RAVEN_RUN_DIR'])
 failures = []
@@ -35,12 +35,7 @@ def run(name, args):
     return code
 
 
-run('lean', ['mise', 'exec', '--', '.raven/raven', 'lean', 'prove', 'odin/fx/analyzer/proofs/Bounds.lean'])
 run('oracle-comparison', [sys.executable, 'odin/fx/analyzer/oracle_compare.py'])
-run('tlc', ['mise', 'exec', '--', 'quint', 'verify', 'odin/fx/analyzer/ring_bounds.qnt', '--backend', 'tlc', '--step', 'advance', '--invariant', 'invariant', '--max-steps', '5',
-            '--server-endpoint=' + tlc_endpoint()])
-# TLC explores five transitions; directed tests cover wrap and retry beyond that bound.
-run('directed', ['mise', 'exec', '--', 'quint', 'test', 'odin/fx/analyzer/machine.qnt', '--backend', 'rust'])
 simulations = {}
 for seed in ('42', '8675309'):
     simulations[seed] = run('simulation-' + seed, ['mise', 'exec', '--', 'quint', 'run', 'odin/fx/analyzer/machine.qnt', '--backend', 'rust', '--step', 'advance', '--invariant', 'invariant', '--seed', seed, '--max-steps', '40', '--out-itf', str(out / ('seed-' + seed + '.itf.json'))])

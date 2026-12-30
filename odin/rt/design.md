@@ -1,6 +1,6 @@
 # Realtime playback kernel
 
-Design review against the supplied fd3d57a snapshot in `.raven/port-reference/crates/rt`. The contract comes from `src/lib.rs`, all four module sources and their inline tests, and `formal/{RingBuffer,Scheduler,Transport}.lean`. The checks below are acceptance criteria. This stage contains no implementation or verification results.
+Design review against the supplied fd3d57a snapshot in `$(raven home)/port-reference/crates/rt`. The contract comes from `src/lib.rs`, all four module sources and their inline tests, and `formal/{RingBuffer,Scheduler,Transport}.lean`. The checks below are acceptance criteria. This stage contains no implementation or verification results.
 
 ## Scope and ownership
 
@@ -83,7 +83,7 @@ Use a handwritten Quint harness with init, previous state, operation, all inputs
 | Cursor, playhead, remaining, finished, ordered output | Scheduler getters and recorded render spans and payload IDs in call order |
 | Commands queued/applied, loop, policy, trainer, pending boundary, snapshot, cursor, active keys, ordered output | Real command ring, transport and sink recording frame offsets, payloads and releases, with read-only test inspection of internal state |
 
-Use `quint-odin` typed Driver callbacks. Decode only inputs into actions. Initialize fresh production state per trace. Copy retained inputs before row expiry. Compare every observable at row zero and after each action. Fail on missing or malformed fields, invalid actions, empty traces, recorder overflow or mismatch with step and field. Never source actual values from expected data. Replay clean directed and seeded random ITF, then independently alter an initial field, a later expected event/order and an action. Require nonzero rejection at the affected step. Preserve originals, seed and minimized reproducer under `.raven`. Mutate a production comparison in a staged copy and require replay divergence, an invariant counterexample and named proof failure for the affected decision.
+Use `quint-odin` typed Driver callbacks. Decode only inputs into actions. Initialize fresh production state per trace. Copy retained inputs before row expiry. Compare every observable at row zero and after each action. Fail on missing or malformed fields, invalid actions, empty traces, recorder overflow or mismatch with step and field. Never source actual values from expected data. Replay clean directed and seeded random ITF, then independently alter an initial field, a later expected event/order and an action. Require nonzero rejection at the affected step. Preserve originals, seed and minimized reproducer in the directory that `raven home` prints. Mutate a production comparison in a staged copy and require replay divergence, an invariant counterexample and named proof failure for the affected decision.
 
 ## Acceptance matrix
 
@@ -100,22 +100,17 @@ Use `quint-odin` typed Driver callbacks. Decode only inputs into actions. Initia
 
 ## Execution and evidence
 
-Run focused checks in the foreground after implementation. The coordinator owns `mise run build:cli` and `mise run test`. The bootstrap writes outside `.raven` by default, so reuse prepared tools or stage the checkout under `.raven` for bootstrap. Keep all generated adapters, extractions, traces, binaries and logs there. No dependency installation, network, Node or TypeScript. Example commands assume prepared paths and a staged harness importing the extraction.
+Run focused checks in the foreground after implementation. The coordinator owns `mise run build:cli` and `mise run test`. The bootstrap writes outside the directory that `raven home` prints by default, so reuse prepared tools or stage the checkout in the directory that `raven home` prints for bootstrap. Keep all generated adapters, extractions, traces, binaries and logs there. No dependency installation, network, Node or TypeScript. Example commands assume prepared paths and a staged harness importing the extraction.
 
 ```sh
-mise exec -- odin test odin/rt -out:.raven/rt/tests -custom-attribute:raven_checked,raven_wrap
-bin/raven ir check odin/rt/core
-bin/raven ir obligations odin/rt/core
-bin/raven ir extract-quint odin/rt/core -o .raven/rt/core.qnt
-bin/raven ir check-quint odin/rt/core .raven/rt/core.qnt
-bin/raven ir extract-lean odin/rt/core -o .raven/rt/Core.lean
-bin/raven ir check-lean odin/rt/core .raven/rt/Core.lean
-bin/raven lean prove .raven/rt/Proofs.lean
-bin/raven quint check .raven/rt/rt.qnt
-mise exec -- quint run .raven/rt/rt.qnt --backend rust --invariant safe --max-samples 100 --n-traces 100 --max-steps 32 --seed 42 --out-itf '.raven/rt/random/{seq}.itf.json'
-.raven/rt/replay .raven/rt/directed/*.itf.json .raven/rt/random/*.itf.json
+out="$(raven home --create)"
+mise run test:rt-native
+mise run verify:rt-core
+mise run prepare:rt-model
+bin/raven verify odin/rt
+mise exec -- quint run odin/rt/spec/scheduler.qnt --backend rust --invariant safe --max-samples 100 --n-traces 100 --max-steps 32 --seed 42 --out-itf "$out/rt/random/{seq}.itf.json"
 ```
 
 Generate directed ITF with the same standalone Quint 0.35 Rust backend and fixed action sequences. Check generated adapter freshness and build the native runner before replay. Require expected trace counts and nontrivial step coverage. Report randomized simulation separately from any offline bounded verification. Lean covers mathematical contracts and explicitly linked extracted text. Sequential traces do not prove weak-memory safety, IEEE rounding or callback deadlines. Those depend on the compiler, atomic implementation, host contracts and native tests.
 
-Record each command, tool versions, bounds, seed, trace count, final exit status and complete relative log path under `.raven/rt`. Wait through exit. Missing tools, incomplete logs, timeouts and skipped checks cannot count as passes. Report expected negative failures separately.
+Record each command, tool versions, bounds, seed, trace count, final exit status and complete relative log path under `$(raven home)/rt`. Wait through exit. Missing tools, incomplete logs, timeouts and skipped checks cannot count as passes. Report expected negative failures separately.

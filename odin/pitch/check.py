@@ -7,7 +7,7 @@ Run from the repository root:
 
 Every step runs in the foreground with a hard timeout and a complete
 log. Each run keeps its logs, traces and binaries together in a fresh
-directory below the checkout's configured .raven link. The script exits
+directory below the checkout's Raven output directory. The script exits
 nonzero on any failure, missing result, mismatch, stale evidence,
 timeout, crash or unexpected failure, and prints the success marker
 only after every step passes:
@@ -26,14 +26,14 @@ import tarfile
 import tempfile
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 PKG = "odin/pitch"
 PIN = "fd3d57a20411a9884e01310d8dfc867d1c63ee2f"
-REF = ROOT / ".raven/port-reference/crates/pitch"
-RAVEN = ".raven/raven"
+RAVEN = "bin/raven"
 BLOCKS = {0, 1, 255, 256, 300, 768, 1023, 1024, 1792}
 ITF_VARS = ["cursor", "emitted", "filled", "n", "op", "remaining", "starts", "total"]
 SRC = ROOT / PKG / "pitch.odin"
@@ -374,14 +374,15 @@ def check_pin_archive():
 
 
 def main():
-    global TMP, LOGDIR
+    global TMP, LOGDIR, REF
     if not shutil.which("mise"):
         print("missing tool: mise (run via: mise exec -- python -B odin/pitch/check.py)")
         return 2
     if not (ROOT / RAVEN).is_file():
-        subprocess.run(["mise", "run", "build:port-raven"], cwd=ROOT, check=True)
-    subprocess.run([str(ROOT / RAVEN), "builds", "prepare", "--project", "."], cwd=ROOT, check=True)
-    TMP = Path(tempfile.mkdtemp(prefix="pitch-check.", dir=(ROOT / ".raven").resolve()))
+        subprocess.run(["mise", "run", "build:cli"], cwd=ROOT, check=True)
+    base = raven_output.output()
+    REF = base / "port-reference/crates/pitch"
+    TMP = Path(tempfile.mkdtemp(prefix="pitch-check.", dir=base))
     LOGDIR = TMP / "logs"
     LOGDIR.mkdir()
     print(f"pitch check: evidence={TMP}", flush=True)
@@ -536,8 +537,7 @@ def main():
         elif m:
             ok("lean-proof-size", f"declarations={m.group(1)} theorems={m.group(2)}")
 
-    # Quint: check, directed tests with ITF export, seeded run, TLC.
-    step("quint-check", [str(ROOT / RAVEN), "quint", "check", f"{PKG}/tracker.qnt"], 300)
+    # Quint: directed tests with ITF export and a seeded run.
     step("quint-test", MX + ["quint", "test", f"{PKG}/tracker.qnt", "--backend=rust",
                              "--seed=41", "--match=Test$",
                              f"--out-itf={TMP}/itf-{{test}}.json"],
@@ -546,16 +546,6 @@ def main():
                             "--seed=41", "--max-samples=500", "--max-steps=60",
                             "--invariant=safe", f"--out-itf={TMP}/itf-seeded.json"],
          600, r"\[ok\] No violation found")
-    rc, tlc_text, log = run(
-        "quint-tlc",
-        [str(ROOT / RAVEN), "quint", "verify", f"{PKG}/tracker.qnt",
-         "--backend", "tlc", "--invariant", "safe"],
-        900, env_extra=raven_env)
-    if rc != 0 or "No violation found" not in tlc_text:
-        fail("quint-tlc", f"exit {rc}", log)
-    else:
-        ok("quint-tlc", f"(log: {log})")
-
     # Build the external harness for fixture and replay; bench builds its own.
     harness = TMP / "harness"
     rc, _text, log = run("harness-build",

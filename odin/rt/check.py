@@ -4,7 +4,7 @@
 Run from the repository root:  mise exec -- python -B odin/rt/check.py
 
 Every step runs in the foreground with a hard timeout. Complete logs go to
-.raven/rt/*.log and nothing is generated outside .raven. The script exits
+the rt subdirectory of Raven output. The script exits
 nonzero on any failure, missing tool, missing artifact or zero coverage.
 It never invokes `mise run test` (no recursion).
 """
@@ -17,15 +17,15 @@ import sys
 import tempfile
 from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parents[2] / 'scripts'))
+import raven_output  # noqa: E402
 import check_modes  # noqa: E402
 from odin_flags import PLAIN  # noqa: E402
 
 ROOT = os.getcwd()
 PKG = "odin/rt"
-OUT = ".raven/rt"
 ATTR = "-custom-attribute:raven_checked,raven_wrap"
 BAD_MEMORY = "-define:ODIN_TEST_FAIL_ON_BAD_MEMORY=true"
-RAVEN = ".raven/raven"
+RAVEN = "bin/raven"
 LEAN = ["RingBuffer", "RingExtra", "Scheduler", "SchedulerExtra",
         "Transport", "TransportExtra"]
 # (spec file, main module, invariant)
@@ -95,6 +95,7 @@ def check_timing(mx):
 
 
 def main():
+    global OUT
     for tool in ("mise",):
         if not shutil.which(tool):
             print(f"missing tool: {tool}")
@@ -103,10 +104,12 @@ def main():
         if not os.path.exists(os.path.join(ROOT, need)):
             print(f"missing path: {need}")
             return 2
-    os.makedirs(os.path.join(ROOT, OUT), exist_ok=True)
+    base = raven_output.output()
+    OUT = str(base / "rt")
+    os.makedirs(OUT, exist_ok=True)
 
     # Earlier failures first (retry guidance).
-    pc = os.path.join(ROOT, ".raven/port-check.log")
+    pc = base / "port-check.log"
     if os.path.exists(pc):
         print("previous port-check.log tail:")
         print("".join(open(pc, errors="replace").readlines()[-40:]))
@@ -115,7 +118,7 @@ def main():
     # Tool presence: odin, quint (standalone Rust-backend CLI), lean via raven.
     step("odin-version", mx + ["odin", "version"], 60, r"dev-2026")
     step("quint-version", mx + ["quint", "--version"], 60, r"^0\.35")
-    # Pinned vendor/raven, staged at .raven/raven (AGENTS.md).
+    # Pinned vendor/raven, staged at bin/raven (AGENTS.md).
     step("build-port-raven", ["mise", "run", "build:port-raven"], 1800)
     if not os.path.exists(os.path.join(ROOT, RAVEN)):
         print(f"missing path: {RAVEN}")
@@ -358,7 +361,7 @@ def codegen_stage():
     Read-only: only `check-codegen` runs here.  Regeneration (`quint codegen`)
     happens explicitly at authoring time whenever a `.qnt` schema changes,
     never inside verification, so drift or hand-edits are detected and no
-    generated file is written outside `.raven` during a check run.
+    generated file is written outside Raven output during a check run.
     """
     step("quint-check-codegen-clock", [RAVEN, "quint", "check-codegen",
                                        f"{PKG}/replay/raven.model.json"], 600)
@@ -371,34 +374,31 @@ def codegen_stage():
 
 
 def core_bridge():
-    """Extract the production core to Lean/Quint, prove the bridge, and stage a mutant."""
+    """Check the production extraction, prove the bridge, and stage a mutant."""
     p = f"{PKG}/core"
-    lean, qnt = f"{OUT}/Core.lean", f"{OUT}/core.qnt"
-    step("core-extract-lean", [RAVEN, "ir", "extract-lean", p, "-o", lean], 600)
+    lean, qnt = f"{PKG}/proofs/Core.lean", f"{PKG}/spec/core.qnt"
     step("core-check-lean", [RAVEN, "ir", "check-lean", p, lean], 600)
-    step("core-olean", [RAVEN, "lean", "olean", lean], 900)
-    step("core-extract-quint", [RAVEN, "ir", "extract-quint", p, "-o", qnt], 600)
     step("core-check-quint", [RAVEN, "ir", "check-quint", p, qnt], 600)
-    step("core-quint-check", [RAVEN, "quint", "check", qnt], 600)
-    checked = f"{OUT}/CoreChecked.lean"
-    parts = [lean, "tests/rt_schedule/Bounds.lean", f"{PKG}/proofs/CoreBridge.lean"]
-    write_concat(checked, parts)
-    step("core-bridge-prove", [RAVEN, "lean", "prove", checked], 900)
-    mutant_stage(parts[1:])
+    bounds = "tests/rt_schedule/Bounds.lean"
+    bridge = f"{PKG}/proofs/CoreBridge.lean"
+    step("core-bounds-prove", [RAVEN, "lean", "prove", bounds], 900)
+    step("core-bridge-prove", [RAVEN, "lean", "prove", bridge], 900)
+    mutant_stage([bounds, bridge])
 
 
 def write_concat(dest, parts):
     with open(os.path.join(ROOT, dest), "w") as out:
         for part in parts:
             with open(os.path.join(ROOT, part)) as f:
-                out.write(f.read() + "\n")
+                out.writelines(line for line in f if not line.startswith("import "))
+                out.write("\n")
 
 
 MUTATION = ("return sample < end", "return sample <= end")
 
 
 def mutant_stage(proof_parts):
-    """Mutate event_due in a staged copy under .raven/rt and demand every layer notice.
+    """Mutate event_due in a staged copy in Raven output and demand every layer notice.
 
     Lean: the unchanged proofs must fail on the re-extracted mutant, naming
     `right_boundary_pending` / `event_due_at_end_false`. Replay: a mutant build of the
@@ -443,19 +443,12 @@ def mutant_stage(proof_parts):
     # spec against it, and require an invariant counterexample.  The mutant
     # event_due (`<=`) dispatches the boundary event one block early, which
     # the independent complete_ok interval filter in scheduler.qnt rejects.
-    mquint = f"{OUT}/mutant/core.qnt"
-    if step("mutant-extract-quint", [RAVEN, "ir", "extract-quint", mcore, "-o", mquint], 600) is None:
+    mquint = stage / "odin/rt/spec/core.qnt"
+    if step("mutant-extract-quint", [RAVEN, "ir", "extract-quint", mcore, "-o", str(mquint)], 600) is None:
         return
-    harness = Path(ROOT, OUT, "mutant", "harness")
-    harness.mkdir(parents=True, exist_ok=True)
-    spec_text = Path(ROOT, PKG, "spec", "scheduler.qnt").read_text()
-    spec_text = spec_text.replace('from "../../../.raven/rt/core"', 'from "../core"')
-    (harness / "scheduler.qnt").write_text(spec_text)
-    rc, text, log = run("mutant-quint-run",
-                        ["mise", "exec", "--", "quint", "run", f"{OUT}/mutant/harness/scheduler.qnt",
-                         "--main", "scheduler", "--invariant", "safe", "--backend", "rust",
-                         "--max-samples", "500", "--max-steps", "32", "--seed", "42"], 600)
-    if rc == 1 and "[violation]" in text and ("safe" in text or "complete_ok" in text):
+    rc, _, log = run("mutant-quint-run",
+                     [RAVEN, "quint", "refute", str(mquint.with_name("scheduler.qnt")), "safe"], 180)
+    if rc == 0:
         ok("mutant-quint-run", log)
     else:
         fail("mutant-quint-run", f"no Quint invariant counterexample on the mutant (exit {rc})", log)

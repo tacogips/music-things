@@ -12,7 +12,7 @@ class InterruptTest(unittest.TestCase):
         with patch.object(quint_server.socket, 'socket') as factory:
             listener = factory.return_value.__enter__.return_value
             listener.getsockname.return_value = ('127.0.0.1', 43127)
-            self.assertEqual(formal_check.tlc_endpoint(), 'localhost:43127')
+            self.assertEqual(quint_server.tlc_endpoint(), 'localhost:43127')
             listener.bind.assert_called_once_with(('127.0.0.1', 0))
 
     def test_startup_and_repeated_cancellation(self):
